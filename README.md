@@ -1,77 +1,124 @@
 # Canon 2900 Driver - MacLife
 
-Gói `.pkg` **thử nghiệm** cho Canon LBP2900 thường kết nối USB trực tiếp với Mac Apple Silicon (ARM64). Driver cộng đồng, không do Canon phát hành.
+Driver cho máy in **Canon LBP2900** cắm USB trực tiếp vào **Mac Apple Silicon (M1, M2, M3, M4…) chạy macOS 15, 26 hoặc 27**.
 
-Gói dùng `ValdikSS/captdriver` và backend USB Darwin từ OpenPrinting CUPS. Không cần cài bộ Canon LBP3000/PhongBlack. Gói có filter, backend, PPD và queue riêng; không thay driver Canon cũ, không đổi máy in mặc định, không thay CUPS của Apple.
+Đây là driver cộng đồng, **không do Canon phát hành**, và vẫn đang ở giai đoạn thử nghiệm. Không cần cài bộ Canon LBP3000/PhongBlack. Driver không thay driver Canon cũ, không đổi máy in mặc định và không thay CUPS của Apple.
 
-## Tải bộ cài
+## Tải về
 
-[**Tải Canon-LBP2900-ML-0.1.6.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.6/Canon-LBP2900-ML-0.1.6.pkg)
+[**⬇ Tải Canon-LBP2900-ML-0.1.6.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.6/Canon-LBP2900-ML-0.1.6.pkg) (khoảng 120 KB)
 
-Bản phát hành **v0.1.6** dành cho **Mac Apple Silicon chạy macOS 15, 26 hoặc 27**. Bộ cài chưa ký Developer ID và chưa notarize, nên lần đầu mở cần vào System Settings → Privacy & Security → **Open Anyway** (xem [hướng dẫn cài](docs/INSTALL.md)). Sau đó làm theo Installer. macOS sẽ hỏi quyền quản trị để cài driver.
+| Yêu cầu | |
+|---|---|
+| Máy Mac | Apple Silicon. Chưa hỗ trợ Mac Intel |
+| macOS | 15 Sequoia, 26 hoặc 27 |
+| Máy in | Canon LBP2900 thường, nối USB trực tiếp. Chưa hỗ trợ LBP2900+ hoặc in qua mạng |
 
-Backend giữ phiên USB giữa các lệnh in và filter kiểm tra xác nhận giải phóng từng lệnh CAPT. Bộ kiểm thử in liên tiếp với máy in mô phỏng đã chạy trên macOS 15.7.9 và 27.0.1; vẫn chờ xác nhận trên LBP2900 thật, nhất là trên macOS 15.
+Các bản cũ và file `SHA256SUMS` để đối chiếu nằm ở trang [Releases](https://github.com/abcdch1/Canon-2900-Driver/releases).
 
-Xem [hướng dẫn cài và gỡ](docs/INSTALL.md), [các bản phát hành](https://github.com/abcdch1/Canon-2900-Driver/releases) và [cộng đồng MacLife và Đồng bọn](https://www.facebook.com/groups/maclife.vn). Release có source tương ứng và `SHA256SUMS` để đối chiếu file tải về.
+## Cài đặt
 
-## Phạm vi và trạng thái
+1. Cắm USB, bật máy in và nạp giấy A4.
+2. Mở file `Canon-LBP2900-ML-0.1.6.pkg` vừa tải.
+3. Bộ cài **chưa ký Developer ID**, nên lần đầu macOS sẽ chặn. Bấm **Xong**, vào **System Settings → Privacy & Security**, kéo xuống và bấm **Open Anyway** (Vẫn mở) cạnh tên bộ cài.
+4. Làm theo Installer và nhập mật khẩu Mac khi được hỏi.
 
-- Mục tiêu: macOS 15, 26 và 27, Apple Silicon, LBP2900 thường, USB trực tiếp.
-- Deployment target của cả hai binary: macOS 15.0. Không dùng Rosetta.
-- Bản 0.1.4 thêm hỗ trợ macOS 15 (Sequoia); v0.1.3 trở về trước chỉ cài được trên macOS 26/27.
-- Bản 0.1.5 tự giải phóng lệnh in CAPT bị bỏ dở (lỗi `CAPT: ReserveUnit failed (0x8c)`), không cần tắt/bật máy in trong đa số trường hợp.
-- Bản 0.1.6 rút bộ cài từ khoảng 8,5 MB xuống còn khoảng 120 KB: mã nguồn tương ứng được đăng riêng cạnh bộ cài thay vì cài vào máy. Driver không đổi so với 0.1.5.
-- Mặc định: A4, đen trắng, 600 dpi.
-- Người dùng xác nhận bản 0.1.0 in thành công ngày 03/10/2026. Bản 0.1.1 giữ nguyên hai binary driver, đổi lời giới thiệu và tên máy in thành **Canon LBP2900**.
-- Bản 0.1.2 thêm liên kết [cộng đồng MacLife và Đồng bọn](https://www.facebook.com/groups/maclife.vn) ở màn hình đầu installer; hai binary driver giữ nguyên.
-- Chưa hỗ trợ/kiểm thử Intel, LBP2900+, print server hoặc nhiều LBP2900 cùng lúc.
-- Tự build bằng `make release` tạo binary ký ad-hoc và installer chưa notarize. Xem [quy trình notarize](docs/NOTARIZE.md) nếu có chứng chỉ và tài khoản Apple Developer riêng.
+Có thể cài bằng Terminal thay cho bước 2–4 (không bị chặn bởi Gatekeeper):
 
-Các báo cáo in được của dự án nguồn là cơ sở phát triển, không phải chứng nhận tương thích cho bản này.
+```sh
+sudo /usr/sbin/installer -pkg ~/Downloads/Canon-LBP2900-ML-0.1.6.pkg -target /
+```
 
-## Cài và gỡ
+Có thể cài đè lên mọi bản cũ (v0.1.0 trở đi) sau khi các lệnh đang in đã xong.
 
-Xem [docs/INSTALL.md](docs/INSTALL.md). Installer cần quyền quản trị; không cần Homebrew hay công cụ build trên máy nhận gói.
+## In
 
-Hàng đợi `Canon_LBP2900_OpenCAPT` hiển thị là **Canon LBP2900**. Có thể cài đè v0.1.0 đến v0.1.5 sau khi các lệnh đang in hoàn tất.
+Trong hộp thoại in, chọn máy in **Canon LBP2900**. Mặc định là khổ A4, đen trắng, 600 dpi. Nếu muốn dùng làm máy in mặc định, vào System Settings → Printers & Scanners → **Default printer** và chọn Canon LBP2900.
 
-## Build lại hoàn toàn từ source, không cần mạng
+## Xử lý lỗi thường gặp
 
-Yêu cầu Mac Apple Silicon và Xcode Command Line Tools, gồm `clang`, `make`, `python3`, CUPS tools và công cụ đóng gói của Apple.
+**Thấy hai máy in "Canon LBP2900", hoặc in được vài trang rồi dừng.** Khi cắm máy in, macOS đôi khi tự thêm một máy in nữa đi qua đường USB chung của Apple. Driver không chạy ổn định qua đường đó. Hãy cài lại bộ cài (bộ cài tự chuyển máy in đó sang đường USB riêng của driver), hoặc xóa máy in thừa trong Printers & Scanners. Từ v0.1.5, nếu vẫn in nhầm vào máy in thừa, lệnh in sẽ báo lỗi ngay thay vì làm kẹt máy in.
+
+**Lỗi `CAPT: ReserveUnit failed`.** Máy in vẫn đang giữ một lệnh in cũ bị bỏ dở. Từ v0.1.5, driver tự giải phóng lệnh cũ. Nếu lỗi vẫn hiện, xóa lệnh in đang dừng, tắt máy in khoảng 10 giây, bật lại rồi in lại.
+
+**Hết giấy hoặc kẹt giấy.** Nạp giấy hoặc gỡ giấy kẹt, nhấn nút trên máy in, rồi bấm Resume trong cửa sổ hàng đợi in. Có thể cần gửi lại lệnh in.
+
+Xem thêm cách lấy log để báo lỗi trong [hướng dẫn cài và gỡ](docs/INSTALL.md). Hỏi đáp tại [cộng đồng MacLife và Đồng bọn](https://www.facebook.com/groups/maclife.vn).
+
+## Gỡ cài đặt
+
+```sh
+sudo /bin/sh '/Library/Application Support/Canon LBP2900 OpenCAPT/uninstall.sh'
+```
+
+Lệnh này chỉ gỡ máy in và file của driver này, không đụng tới driver Canon khác hoặc máy in khác.
+
+## Tình trạng thử nghiệm
+
+- Đã in thử trên LBP2900 thật: v0.1.0 (03/10/2026) và v0.1.5 trên macOS 15.7 (07/12/2026).
+- Các bản đều qua kiểm thử tự động với máy in mô phỏng, gồm in nhiều lệnh liên tiếp và phục hồi khi máy in bị giữ bởi lệnh cũ.
+- Chưa thử: Mac Intel, LBP2900+, in qua mạng, nhiều LBP2900 cùng lúc. Việc tiếp tục lệnh in sau khi hết giấy còn cần thử thêm trên máy thật.
+
+Nếu bạn dùng thử, hãy báo kết quả (máy Mac, phiên bản macOS, in được hay không) ở trang [Issues](https://github.com/abcdch1/Canon-2900-Driver/issues) hoặc trong nhóm MacLife.
+
+## Lịch sử phiên bản
+
+| Bản | Thay đổi chính |
+|---|---|
+| 0.1.6 | Bộ cài nhỏ lại từ 8,5 MB còn khoảng 120 KB; mã nguồn đăng riêng cạnh bộ cài |
+| 0.1.5 | Tự giải phóng lệnh in bị bỏ dở (lỗi ReserveUnit); tự sửa máy in thừa đi qua USB chung |
+| 0.1.4 | Hỗ trợ macOS 15 Sequoia |
+| 0.1.3 | Giữ phiên USB giữa các lệnh in để lệnh sau không bị kẹt |
+| 0.1.0–0.1.2 | Bản đầu tiên; đổi tên máy in thành Canon LBP2900; thêm liên kết cộng đồng |
+
+Chi tiết từng bản nằm trong [docs/releases](docs/releases).
+
+## Dành cho nhà phát triển
+
+### Build từ mã nguồn
+
+Cần Mac Apple Silicon và Xcode Command Line Tools. Không cần mạng: mã nguồn captdriver và CUPS đã nằm trong `third_party/source`.
 
 ```sh
 make release
 ```
 
-Gói và source tương ứng nằm trong `dist/`. Không chạy `make install`, không cài hoặc sửa driver hệ thống khi build/test.
+Bộ cài và mã nguồn tương ứng được tạo trong `dist/`. Bản tự build chỉ ký ad-hoc và chưa notarize; xem [quy trình notarize](docs/NOTARIZE.md) nếu có tài khoản Apple Developer.
 
-`make build`: biên dịch filter, backend USB và PPD. `make package`: build và đóng gói. `make test`: thử compressor, lỗi input, bộ nhớ grouping và trạng thái driver bằng stub. `make verify`: kiểm tra gói đã build, chữ ký binary, deployment target, PPD, payload và checksum.
+| Lệnh | Việc làm |
+|---|---|
+| `make build` | Biên dịch filter, backend USB và PPD (deployment target macOS 15.0, arm64) |
+| `make test` | Kiểm thử tự động với máy in mô phỏng; không cài gì và không gửi lệnh in thật |
+| `make package` | Build và đóng gói `.pkg` |
+| `make verify` | Kiểm tra gói: chữ ký, deployment target, PPD, payload và checksum |
 
-## Thành phần cài đặt
+### Thành phần được cài
 
 | Thành phần | Đường dẫn |
 |---|---|
 | Filter CAPT | `/usr/libexec/cups/filter/canon2900-rastertocapt` |
 | Backend USB riêng | `/usr/libexec/cups/backend/canon2900usb` |
-| Cấu hình dịch vụ phiên USB | `/Library/LaunchDaemons/org.opencapt.lbp2900.usb.plist` |
+| Dịch vụ giữ phiên USB | `/Library/LaunchDaemons/org.opencapt.lbp2900.usb.plist` |
 | PPD | `/Library/Printers/PPDs/Contents/Resources/Canon-LBP2900-OpenCAPT.ppd` |
-| Hướng dẫn, giấy phép, source và công cụ gỡ | `/Library/Application Support/Canon LBP2900 OpenCAPT/` |
-| Log installer | `/var/tmp/canon2900-opencapt-install.log` |
+| Hướng dẫn, giấy phép, công cụ gỡ | `/Library/Application Support/Canon LBP2900 OpenCAPT/` |
+| Log cài đặt | `/var/tmp/canon2900-opencapt-install.log` |
 
-Không có kernel extension hay yêu cầu tắt SIP/Gatekeeper toàn hệ thống. Các URI của gói bắt đầu bằng `canon2900usb://`.
+Hàng đợi in tên `Canon_LBP2900_OpenCAPT`, hiển thị là **Canon LBP2900**, dùng URI `canon2900usb://`. Không có kernel extension, không cần tắt SIP hay Gatekeeper.
 
-## Thay đổi so với upstream
+### Thay đổi so với upstream
 
-- Luôn cập nhật extended status/page counters cho LBP2900.
-- Báo `PAGE:` và trạng thái hết giấy/kẹt giấy/mở nắp qua CUPS khi driver nhận diện được.
-- Giới hạn số lần poll các handshake và buffer drain; timeout trả lỗi thay vì báo in thành công.
-- Input rỗng/sai raster trả lỗi; chỉ nhận raster đơn sắc 600 dpi của PPD.
-- Tránh tràn buffer khi một band nén lớn hơn chunk limit của máy in.
-- Backend riêng chỉ khám phá LBP2900, báo đúng scheme và dùng USB class của Apple để tránh phụ thuộc plugin Canon cũ.
-- Giữ phiên USB qua các lệnh in liên tiếp, ghép các đoạn phản hồi CAPT và bỏ dữ liệu cũ ở đầu lệnh mới.
+Driver dựa trên [ValdikSS/captdriver](https://github.com/ValdikSS/captdriver) và backend USB Darwin của [OpenPrinting CUPS](https://github.com/OpenPrinting/cups). Các thay đổi chính:
+
+- Backend riêng chỉ nhận LBP2900, dùng USB class của Apple và giữ phiên USB qua các lệnh in liên tiếp; ghép các đoạn phản hồi CAPT bị chia nhỏ và bỏ dữ liệu cũ ở đầu lệnh mới.
 - Ghi nhớ lệnh CAPT đang giữ máy in; lệnh sau tự gửi ReleaseUnit cho lệnh bị bỏ dở và thử ReserveUnit lại tối đa ba lần.
-- Bộ cài chuyển các hàng đợi dùng PPD của gói nhưng đi qua `usb://` của Apple sang `canon2900usb`; filter từ chối chạy qua `usb://`.
+- Bộ cài chuyển các hàng đợi dùng PPD này nhưng đi qua `usb://` của Apple sang `canon2900usb`; filter từ chối chạy qua `usb://`.
+- Luôn cập nhật trạng thái mở rộng và bộ đếm trang; báo `PAGE:` và hết giấy, kẹt giấy, mở nắp qua CUPS.
+- Giới hạn số lần chờ máy in; hết thời gian thì báo lỗi thay vì báo in thành công.
+- Từ chối input rỗng hoặc sai định dạng; chỉ nhận raster đơn sắc 600 dpi.
+- Tránh tràn bộ đệm khi một band nén lớn hơn giới hạn của máy in.
 
-Nhánh upstream vẫn giữ trình tự xử lý giấy/nút bấm. Khi hết giấy, có thể cần nạp giấy và nhấn nút trên máy in; khả năng tiếp tục job còn cần thử trên phần cứng.
+Toàn bộ khác biệt với upstream nằm trong [patches/](patches). Xem thêm [SOURCE.md](SOURCE.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) và [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md).
 
-Xem [SOURCE.md](SOURCE.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) và [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md).
+### Giấy phép
+
+GPL-3.0 cho driver và mã đóng gói ([LICENSE](LICENSE)). Backend USB giữ giấy phép Apache-2.0 của CUPS. Mã nguồn tương ứng của mỗi bản được đăng cạnh bộ cài trong trang Releases.
