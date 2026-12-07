@@ -6,13 +6,13 @@ Gói dùng `ValdikSS/captdriver` và backend USB Darwin từ OpenPrinting CUPS. 
 
 ## Tải bộ cài
 
-[**Tải Canon-LBP2900-ML-0.1.4.pkg**](https://github.com/maclifevn/Canon-2900-Driver-MacLife/releases/download/v0.1.4/Canon-LBP2900-ML-0.1.4.pkg)
+[**Tải Canon-LBP2900-ML-0.1.4.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.4/Canon-LBP2900-ML-0.1.4.pkg)
 
 Bản phát hành **v0.1.4** dành cho **Mac Apple Silicon chạy macOS 15, 26 hoặc 27**. Bộ cài chưa ký Developer ID và chưa notarize, nên lần đầu mở cần vào System Settings → Privacy & Security → **Open Anyway** (xem [hướng dẫn cài](docs/INSTALL.md)). Sau đó làm theo Installer. macOS sẽ hỏi quyền quản trị để cài driver.
 
 Backend giữ phiên USB giữa các lệnh in và filter kiểm tra xác nhận giải phóng từng lệnh CAPT. Bộ kiểm thử in liên tiếp với máy in mô phỏng đã chạy trên macOS 15.7.9 và 27.0.1; vẫn chờ xác nhận trên LBP2900 thật, nhất là trên macOS 15.
 
-Xem [hướng dẫn cài và gỡ](docs/INSTALL.md), [các bản phát hành](https://github.com/maclifevn/Canon-2900-Driver-MacLife/releases) và [cộng đồng MacLife và Đồng bọn](https://www.facebook.com/groups/maclife.vn). Release có source tương ứng và `SHA256SUMS` để đối chiếu file tải về.
+Xem [hướng dẫn cài và gỡ](docs/INSTALL.md), [các bản phát hành](https://github.com/abcdch1/Canon-2900-Driver/releases) và [cộng đồng MacLife và Đồng bọn](https://www.facebook.com/groups/maclife.vn). Release có source tương ứng và `SHA256SUMS` để đối chiếu file tải về.
 
 ## Phạm vi và trạng thái
 

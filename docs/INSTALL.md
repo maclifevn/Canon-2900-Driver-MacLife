@@ -4,7 +4,7 @@ Gói v0.1.4 dành cho **Mac Apple Silicon chạy macOS 15, 26 hoặc 27** và **
 
 ## Cài đặt
 
-1. Tải bộ cài [`Canon-LBP2900-ML-0.1.4.pkg`](https://github.com/maclifevn/Canon-2900-Driver-MacLife/releases/download/v0.1.4/Canon-LBP2900-ML-0.1.4.pkg).
+1. Tải bộ cài [`Canon-LBP2900-ML-0.1.4.pkg`](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.4/Canon-LBP2900-ML-0.1.4.pkg).
 2. Cắm USB, bật máy in và nạp giấy A4.
 3. Chờ các lệnh đang in hoàn tất, rồi mở `Canon-LBP2900-ML-0.1.4.pkg` và làm theo Installer. Có thể cài đè v0.1.0 đến v0.1.3.
 4. Trong System Settings → Printers & Scanners, chọn **Canon LBP2900**.
@@ -16,7 +16,7 @@ Bộ cài v0.1.4 **chưa ký Developer ID và chưa được Apple notarize**. K
 sudo /usr/sbin/installer -pkg './Canon-LBP2900-ML-0.1.4.pkg' -target /
 ```
 
-macOS hỏi mật khẩu quản trị khi cài driver. Để đối chiếu checksum, chạy `shasum -a 256 Canon-LBP2900-ML-0.1.4.pkg` từ thư mục chứa file tải về và so với [SHA256SUMS của bản phát hành](https://github.com/maclifevn/Canon-2900-Driver-MacLife/releases/download/v0.1.4/SHA256SUMS).
+macOS hỏi mật khẩu quản trị khi cài driver. Để đối chiếu checksum, chạy `shasum -a 256 Canon-LBP2900-ML-0.1.4.pkg` từ thư mục chứa file tải về và so với [SHA256SUMS của bản phát hành](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.4/SHA256SUMS).
 
 Bản thử nghiệm v0.1.4 tự build bằng `make release` nằm trong `dist` với tên `Canon-LBP2900-OpenCAPT-macOS15-27-arm64-0.1.4.pkg`. Chờ hàng đợi in xong rồi cài đè lên bản cũ. Bản tự build chưa ký Developer ID và chưa notarize. Có thể cài qua Terminal từ thư mục chứa file.
 
