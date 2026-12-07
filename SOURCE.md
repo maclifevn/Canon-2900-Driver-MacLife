@@ -34,4 +34,4 @@ Quy trình đóng gói ban đầu được tham khảo từ https://github.com/c
 
 `make release` dùng archive/source đã kèm, không tải mạng. Compiler, SDK và timestamp của công cụ Apple có thể làm binary/pkg thay hash giữa các máy build. `BUILD-MANIFEST.json` ghi host OS/build, compiler, deployment target và hash từng artifact.
 
-Source tương ứng, local patches, giấy phép và các công cụ build/test/package được đóng vào archive phát hành và cũng cài kèm `.pkg` dưới tên `Corresponding-Source.tar.gz`.
+Source tương ứng, local patches, giấy phép và các công cụ build/test/package được đóng vào file `Canon-LBP2900-OpenCAPT-<phiên bản>-source.tar.gz`, đăng cùng chỗ với bộ cài trong mỗi bản phát hành tại https://github.com/abcdch1/Canon-2900-Driver/releases. Từ v0.1.6, bộ cài `.pkg` không còn chứa file này để giữ dung lượng nhỏ.

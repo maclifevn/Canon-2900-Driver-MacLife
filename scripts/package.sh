@@ -36,7 +36,8 @@ cp -X "$ARTIFACTS/canon2900usb" "$PAYLOAD/usr/libexec/cups/backend/"
 cp -X "$ARTIFACTS/Canon-LBP2900-OpenCAPT.ppd" "$PAYLOAD/Library/Printers/PPDs/Contents/Resources/"
 cp -X "$PROJECT_DIR/package/org.opencapt.lbp2900.usb.plist" "$PAYLOAD/Library/LaunchDaemons/"
 cp -X "$ARTIFACTS/BUILD-MANIFEST.json" "$SUPPORT/"
-cp -X "$SOURCE" "$SUPPORT/Corresponding-Source.tar.gz"
+# The corresponding source (8 MB, mostly CUPS) is published beside the .pkg,
+# not inside it; SOURCE.md in the payload says where.
 cp -X "$PROJECT_DIR/LICENSE" "$SUPPORT/LICENSE-GPL-3.0.txt"
 cp -X "$PROJECT_DIR/third_party/licenses/CUPS-LICENSE.txt" "$SUPPORT/"
 cp -X "$PROJECT_DIR/third_party/licenses/CUPS-NOTICE.txt" "$SUPPORT/"

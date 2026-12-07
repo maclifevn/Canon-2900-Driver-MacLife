@@ -6,9 +6,9 @@ Gói dùng `ValdikSS/captdriver` và backend USB Darwin từ OpenPrinting CUPS. 
 
 ## Tải bộ cài
 
-[**Tải Canon-LBP2900-ML-0.1.5.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.5/Canon-LBP2900-ML-0.1.5.pkg)
+[**Tải Canon-LBP2900-ML-0.1.6.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.6/Canon-LBP2900-ML-0.1.6.pkg)
 
-Bản phát hành **v0.1.5** dành cho **Mac Apple Silicon chạy macOS 15, 26 hoặc 27**. Bộ cài chưa ký Developer ID và chưa notarize, nên lần đầu mở cần vào System Settings → Privacy & Security → **Open Anyway** (xem [hướng dẫn cài](docs/INSTALL.md)). Sau đó làm theo Installer. macOS sẽ hỏi quyền quản trị để cài driver.
+Bản phát hành **v0.1.6** dành cho **Mac Apple Silicon chạy macOS 15, 26 hoặc 27**. Bộ cài chưa ký Developer ID và chưa notarize, nên lần đầu mở cần vào System Settings → Privacy & Security → **Open Anyway** (xem [hướng dẫn cài](docs/INSTALL.md)). Sau đó làm theo Installer. macOS sẽ hỏi quyền quản trị để cài driver.
 
 Backend giữ phiên USB giữa các lệnh in và filter kiểm tra xác nhận giải phóng từng lệnh CAPT. Bộ kiểm thử in liên tiếp với máy in mô phỏng đã chạy trên macOS 15.7.9 và 27.0.1; vẫn chờ xác nhận trên LBP2900 thật, nhất là trên macOS 15.
 
@@ -20,6 +20,7 @@ Xem [hướng dẫn cài và gỡ](docs/INSTALL.md), [các bản phát hành](ht
 - Deployment target của cả hai binary: macOS 15.0. Không dùng Rosetta.
 - Bản 0.1.4 thêm hỗ trợ macOS 15 (Sequoia); v0.1.3 trở về trước chỉ cài được trên macOS 26/27.
 - Bản 0.1.5 tự giải phóng lệnh in CAPT bị bỏ dở (lỗi `CAPT: ReserveUnit failed (0x8c)`), không cần tắt/bật máy in trong đa số trường hợp.
+- Bản 0.1.6 rút bộ cài từ khoảng 8,5 MB xuống còn khoảng 120 KB: mã nguồn tương ứng được đăng riêng cạnh bộ cài thay vì cài vào máy. Driver không đổi so với 0.1.5.
 - Mặc định: A4, đen trắng, 600 dpi.
 - Người dùng xác nhận bản 0.1.0 in thành công ngày 03/10/2026. Bản 0.1.1 giữ nguyên hai binary driver, đổi lời giới thiệu và tên máy in thành **Canon LBP2900**.
 - Bản 0.1.2 thêm liên kết [cộng đồng MacLife và Đồng bọn](https://www.facebook.com/groups/maclife.vn) ở màn hình đầu installer; hai binary driver giữ nguyên.
@@ -32,7 +33,7 @@ Các báo cáo in được của dự án nguồn là cơ sở phát triển, kh
 
 Xem [docs/INSTALL.md](docs/INSTALL.md). Installer cần quyền quản trị; không cần Homebrew hay công cụ build trên máy nhận gói.
 
-Hàng đợi `Canon_LBP2900_OpenCAPT` hiển thị là **Canon LBP2900**. Có thể cài đè v0.1.0 đến v0.1.4 sau khi các lệnh đang in hoàn tất.
+Hàng đợi `Canon_LBP2900_OpenCAPT` hiển thị là **Canon LBP2900**. Có thể cài đè v0.1.0 đến v0.1.5 sau khi các lệnh đang in hoàn tất.
 
 ## Build lại hoàn toàn từ source, không cần mạng
 

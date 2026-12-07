@@ -24,6 +24,10 @@ if /bin/launchctl print "system/$SERVICE" >/dev/null 2>&1; then
 fi
 /bin/launchctl bootstrap system "$SERVICE_PLIST"
 
+# v0.1.5 and older installed an 8 MB source archive here; it is now published
+# beside the installer instead.
+/bin/rm -f "/Library/Application Support/Canon LBP2900 OpenCAPT/Corresponding-Source.tar.gz"
+
 # Discovery preserves the attached printer's serial/location. Only the exact
 # LBP2900 model is reported by this package's dedicated USB backend.
 USB_URI="$($BACKEND 2>/dev/null | /usr/bin/awk \

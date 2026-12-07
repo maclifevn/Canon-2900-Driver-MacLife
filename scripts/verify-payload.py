@@ -42,7 +42,8 @@ for name, relative in paths.items():
     minimum = subprocess.check_output(["/usr/bin/vtool", "-show-build", str(path)], text=True)
     assert "minos 15.0" in minimum, minimum
 
-with tarfile.open(support / "Corresponding-Source.tar.gz") as archive:
+dist = pathlib.Path(os.environ.get("OPENCAPT_DIST_DIR", str(project / "dist")))
+with tarfile.open(dist / ("Canon-LBP2900-OpenCAPT-" + version + "-source.tar.gz")) as archive:
     members = archive.getmembers()
     assert all(m.isfile() and not m.name.startswith("/") and ".." not in pathlib.PurePosixPath(m.name).parts for m in members)
     names = [m.name for m in members]
@@ -57,7 +58,7 @@ assert service.read_bytes() == (project / "package" / service_name).read_bytes()
 subprocess.run(["/usr/bin/plutil", "-lint", str(service)], check=True)
 allowed_files.add(str(service.relative_to(root)))
 allowed_files.update("Library/Application Support/Canon LBP2900 OpenCAPT/" + name for name in [
-    "BUILD-MANIFEST.json", "Corresponding-Source.tar.gz", "LICENSE-GPL-3.0.txt", "CUPS-LICENSE.txt", "CUPS-NOTICE.txt",
+    "BUILD-MANIFEST.json", "LICENSE-GPL-3.0.txt", "CUPS-LICENSE.txt", "CUPS-NOTICE.txt",
     "README.md", "SOURCE.md", "THIRD_PARTY_NOTICES.md", "INSTALL.md", "uninstall.sh",
 ])
 actual_files = {str(path.relative_to(root)) for path in root.rglob("*") if path.is_file() or path.is_symlink()}
