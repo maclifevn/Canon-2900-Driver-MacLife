@@ -184,6 +184,43 @@ with tempfile.TemporaryDirectory(prefix="capt-test-", dir="/tmp") as temp, socke
 log("USB session relay: eight consecutive two-page jobs passed with fragmented, BCD and stale replies")
 log("ReserveUnit recovery: stale reservations named by the printer or remembered by the host are released")
 
+# Queue repair: only queues with this package's PPD on usb://Canon/LBP2900 move
+# to canon2900usb (keeping the serial) and are resumed. Fake CUPS tools record calls.
+with tempfile.TemporaryDirectory(prefix="capt-queuefix-", dir="/tmp") as temp:
+    temp = pathlib.Path(temp)
+    ppd_dir = temp / "ppd"
+    ppd_dir.mkdir()
+    marker = "*% OpenCAPT-Package: org.opencapt.lbp2900.macos\n"
+    queues = {
+        "Added_With_Plus": (marker, "usb://Canon/LBP2900?serial=0000A2N7LEOb"),
+        "Already_Fine": (marker, "canon2900usb://Canon/LBP2900?serial=0000A2N7LEOb"),
+        "Other_Driver": ("*NickName: \"Other\"\n", "usb://Canon/LBP2900?serial=1"),
+        "Wrong_Model": (marker, "usb://Brother/HL-L2320D"),
+    }
+    uris = temp / "uris"
+    uris.write_text("".join(f"{name} {uri}\n" for name, (_, uri) in queues.items()))
+    for name, (ppd, _) in queues.items():
+        (ppd_dir / (name + ".ppd")).write_text("*PPD-Adobe: \"4.3\"\n" + ppd)
+    calls = temp / "calls"
+    fake_lpstat = temp / "lpstat"
+    fake_lpstat.write_text(f"#!/bin/sh\n/usr/bin/awk -v q=\"$2\" '$1 == q {{print \"device for \" q \": \" $2}}' {uris}\n")
+    fake_record = temp / "record"
+    fake_record.write_text(f"#!/bin/sh\necho \"$(basename \"$0\") $*\" >> {calls}\n")
+    for tool in [fake_lpstat, fake_record]:
+        tool.chmod(0o755)
+    (temp / "lpadmin").symlink_to(fake_record)
+    (temp / "cupsenable").symlink_to(fake_record)
+    subprocess.run(["/bin/sh", str(root / "package/fix-queues.sh")], check=True, timeout=10, env=dict(env,
+        CANON2900_PPD_DIR=str(ppd_dir), CANON2900_LPSTAT=str(fake_lpstat),
+        CANON2900_LPADMIN=str(temp / "lpadmin"), CANON2900_CUPSENABLE=str(temp / "cupsenable"),
+        CANON2900_LOG=str(temp / "log")))
+    assert calls.read_text().splitlines() == [
+        "lpadmin -p Added_With_Plus -v canon2900usb://Canon/LBP2900?serial=0000A2N7LEOb",
+        "cupsenable Added_With_Plus",
+    ], calls.read_text()
+    assert "switched to canon2900usb://Canon/LBP2900?serial=0000A2N7LEOb" in (temp / "log").read_text()
+log("Queue repair: a printer added with + on usb:// moves to canon2900usb and resumes; others untouched")
+
 log("Physical printing: NOT TESTED. No package was installed and no printer job was sent.")
 (out / "RESULTS.txt").write_text("\n".join(logs) + "\n")
 (out / "RESULTS.json").write_text(json.dumps({

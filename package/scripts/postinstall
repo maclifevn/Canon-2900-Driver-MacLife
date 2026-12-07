@@ -9,15 +9,20 @@ BACKEND=/usr/libexec/cups/backend/canon2900usb
 PPD=/Library/Printers/PPDs/Contents/Resources/Canon-LBP2900-OpenCAPT.ppd
 SERVICE=org.opencapt.lbp2900.usb
 SERVICE_PLIST="/Library/LaunchDaemons/$SERVICE.plist"
+QUEUEFIX=org.opencapt.lbp2900.queuefix
+QUEUEFIX_PLIST="/Library/LaunchDaemons/$QUEUEFIX.plist"
+SUPPORT="/Library/Application Support/Canon LBP2900 OpenCAPT"
 DEVICE_URI=canon2900usb://Canon/LBP2900
 OLD_URI="$(/usr/bin/lpstat -v "$QUEUE" 2>/dev/null | /usr/bin/awk -F': ' 'NR == 1 {print $2}')"
 case "$OLD_URI" in
     canon2900usb://Canon/LBP2900|canon2900usb://Canon/LBP2900\?*) DEVICE_URI="$OLD_URI" ;;
 esac
 
-/usr/sbin/chown root:wheel /usr/libexec/cups/filter/canon2900-rastertocapt "$BACKEND" "$PPD" "$SERVICE_PLIST"
+/usr/sbin/chown root:wheel /usr/libexec/cups/filter/canon2900-rastertocapt "$BACKEND" "$PPD" \
+    "$SERVICE_PLIST" "$QUEUEFIX_PLIST" "$SUPPORT/fix-queues.sh"
 /bin/chmod 0555 /usr/libexec/cups/filter/canon2900-rastertocapt "$BACKEND"
-/bin/chmod 0644 "$PPD" "$SERVICE_PLIST"
+/bin/chmod 0644 "$PPD" "$SERVICE_PLIST" "$QUEUEFIX_PLIST"
+/bin/chmod 0755 "$SUPPORT/fix-queues.sh"
 
 if /bin/launchctl print "system/$SERVICE" >/dev/null 2>&1; then
     /bin/launchctl bootout "system/$SERVICE"
@@ -26,7 +31,7 @@ fi
 
 # v0.1.5 and older installed an 8 MB source archive here; it is now published
 # beside the installer instead.
-/bin/rm -f "/Library/Application Support/Canon LBP2900 OpenCAPT/Corresponding-Source.tar.gz"
+/bin/rm -f "$SUPPORT/Corresponding-Source.tar.gz"
 
 # Discovery preserves the attached printer's serial/location. Only the exact
 # LBP2900 model is reported by this package's dedicated USB backend.
@@ -44,23 +49,14 @@ fi
 /usr/bin/lpstat -p "$QUEUE"
 /usr/bin/lpstat -v "$QUEUE"
 
-# macOS may add the printer itself with this package's PPD but Apple's usb://
-# backend, which cannot keep the CAPT session. Point such queues (and only
-# those carrying this package's PPD marker) at the dedicated backend.
-for ppd_file in /etc/cups/ppd/*.ppd; do
-    [ -f "$ppd_file" ] || continue
-    other="$(/usr/bin/basename "$ppd_file" .ppd)"
-    [ "$other" != "$QUEUE" ] || continue
-    /usr/bin/grep -q '^\*% OpenCAPT-Package: org.opencapt.lbp2900.macos$' "$ppd_file" || continue
-    other_uri="$(/usr/bin/lpstat -v "$other" 2>/dev/null | /usr/bin/awk -F': ' 'NR == 1 {print $2}')"
-    case "$other_uri" in
-        canon2900usb://*|"") ;;
-        *)
-            echo "Queue $other used $other_uri; switching it to $DEVICE_URI"
-            /usr/sbin/lpadmin -p "$other" -v "$DEVICE_URI" || echo "Could not update queue $other"
-            ;;
-    esac
-done
+# Printers added with "+" in Printers & Scanners get this PPD on Apple's
+# usb:// backend. Repair existing ones now, and keep watching the CUPS
+# configuration so ones added later are repaired within seconds.
+/bin/sh "$SUPPORT/fix-queues.sh"
+if /bin/launchctl print "system/$QUEUEFIX" >/dev/null 2>&1; then
+    /bin/launchctl bootout "system/$QUEUEFIX"
+fi
+/bin/launchctl bootstrap system "$QUEUEFIX_PLIST"
 
 # Avoid restarting CUPS immediately after lpadmin: the queue may not have been
 # persisted yet. Do not change the default printer or queues of other drivers.
