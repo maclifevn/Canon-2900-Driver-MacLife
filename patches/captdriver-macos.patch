@@ -407,10 +407,66 @@
  /*
   * Parse GetPrinterInfo reply and store Blk/Buf in printer state.
   * Per protocol §2.1 and §9 note 1:
-@@ -196,6 +203,19 @@
- 	capt_sendrecv(CAPT_SET_JOB_INFO2, buf, sizeof(buf), NULL, 0);
+@@ -197,6 +204,76 @@
  }
  
+ /*
++ * Remember the reserved CAPT job across filter runs.  A job that ends
++ * without ReleaseUnit (crash, cancel, USB loss, another driver) leaves the
++ * printer's unit reserved and every later ReserveUnit fails with bit 0x80.
++ * CUPS gives each filter the same spool TMPDIR, so the next job can release it.
++ */
++static const char *reservation_path(void)
++{
++	static char path[1024];
++	const char *dir = getenv("TMPDIR");
++	if (!dir || !*dir || snprintf(path, sizeof(path), "%s/canon2900-capt-unit", dir) >= (int)sizeof(path))
++		return NULL;
++	return path;
++}
++
++static void remember_reservation(uint16_t id)
++{
++	const char *path = reservation_path();
++	FILE *f = path ? fopen(path, "w") : NULL;
++	if (f) {
++		fprintf(f, "%u\n", id);
++		fclose(f);
++	}
++}
++
++static void forget_reservation(void)
++{
++	const char *path = reservation_path();
++	if (path)
++		unlink(path);
++}
++
++static bool recall_reservation(uint16_t *id)
++{
++	const char *path = reservation_path();
++	FILE *f = path ? fopen(path, "r") : NULL;
++	unsigned value = 0;
++	bool ok = f && fscanf(f, "%u", &value) == 1 && value && value <= 0xffff;
++	if (f)
++		fclose(f);
++	if (ok)
++		*id = (uint16_t)value;
++	return ok;
++}
++
++static void release_stale_unit(uint16_t id)
++{
++	uint16_t current = job;
++	uint8_t jbuf[2] = { LO(id), HI(id) };
++
++	fprintf(stderr, "DEBUG: CAPT: releasing stale reserved job %u\n", id);
++	job = id;
++	send_job_start(CAPT_JOBFLAG_ABORT);
++	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), NULL, 0);
++	job = current;
++}
++
 +static size_t reserve_unit(struct printer_state_s *state, uint8_t buf[4])
 +{
 +	if (uses_linux_job_protocol(state)) {
@@ -424,47 +480,79 @@
 +	return size;
 +}
 +
- /*
++/*
   * ReserveUnit with error recovery (all job prologues).
   *
-@@ -206,11 +226,9 @@
+  * ReserveUnit reply byte 0: if bit 0x80 is set the printer is in an error
+@@ -206,15 +283,27 @@
   */
  static uint16_t capt_reserve_unit(struct printer_state_s *state)
  {
 -	uint8_t buf[8];
 -	size_t size = sizeof(buf);
 +	uint8_t buf[4];
-+	size_t size = reserve_unit(state, buf);
++	uint16_t stale = 0;
++	size_t size;
  
 -	capt_sendrecv(CAPT_RESERVE_UNIT, magicbuf_0, ARRAY_SIZE(magicbuf_0), buf, &size);
--
- 	if (size >= 1 && (buf[0] & 0x80)) {
- 		fprintf(stderr, "DEBUG: CAPT: ReserveUnit error flag 0x%02x — clearing and retrying\n",
- 			buf[0]);
-@@ -233,8 +251,7 @@
- 		lbp2900_wait_ready(state->ops);
++	/* A previous run that never released its unit: release it up front. */
++	if (recall_reservation(&stale))
++		release_stale_unit(stale);
++	forget_reservation();
  
- 		/* Retry */
+-	if (size >= 1 && (buf[0] & 0x80)) {
+-		fprintf(stderr, "DEBUG: CAPT: ReserveUnit error flag 0x%02x — clearing and retrying\n",
+-			buf[0]);
++	memset(buf, 0, sizeof(buf));
++	size = reserve_unit(state, buf);
+ 
++	for (int attempt = 1; size >= 1 && (buf[0] & 0x80) && attempt <= 3; attempt++) {
++		fprintf(stderr, "DEBUG: CAPT: ReserveUnit error flag 0x%02x (reply %02x %02x %02x %02x, %zu bytes) — recovery %d/3\n",
++			buf[0], buf[0], buf[1], buf[2], buf[3], size, attempt);
++
++		/* The reply may name the job still holding the unit. */
++		uint16_t holder = size >= 4 ? WORD(buf[2], buf[3]) : 0;
++		if (holder && holder != stale)
++			release_stale_unit(holder);
++
+ 		/* Go offline first if not already offline */
+ 		const struct capt_status_s *status = lbp2900_get_status(state->ops);
+ 		if (!FLAG(status, CAPT_FL_OFFLINE)) {
+@@ -231,18 +320,24 @@
+ 		capt_sendrecv(CAPT_CLEAR_ERROR, NULL, 0, NULL, 0);
+ 		capt_sendrecv(CAPT_GO_ONLINE, magicbuf_linux_online, ARRAY_SIZE(magicbuf_linux_online), NULL, 0);
+ 		lbp2900_wait_ready(state->ops);
++		sleep((unsigned)attempt);
+ 
+-		/* Retry */
 -		size = sizeof(buf);
 -		capt_sendrecv(CAPT_RESERVE_UNIT, magicbuf_0, ARRAY_SIZE(magicbuf_0), buf, &size);
+-		if (size >= 1 && (buf[0] & 0x80)) {
+-			fprintf(stderr, "ERROR: CAPT: ReserveUnit failed (0x%02x) after error recovery — aborting\n",
+-				buf[0]);
+-			exit(1);
+-		}
++		memset(buf, 0, sizeof(buf));
 +		size = reserve_unit(state, buf);
- 		if (size >= 1 && (buf[0] & 0x80)) {
- 			fprintf(stderr, "ERROR: CAPT: ReserveUnit failed (0x%02x) after error recovery — aborting\n",
- 				buf[0]);
-@@ -242,7 +259,11 @@
- 		}
  	}
++	if (size >= 1 && (buf[0] & 0x80)) {
++		fprintf(stderr, "ERROR: CAPT: ReserveUnit failed (0x%02x) after error recovery — "
++			"turn the printer off for 10 seconds, then print again\n", buf[0]);
++		exit(1);
++	}
  
 -	return (size >= 4) ? WORD(buf[2], buf[3]) : 0;
 +	if (size < sizeof(buf)) {
 +		fprintf(stderr, "ERROR: CAPT: ReserveUnit reply did not contain a job ID\n");
 +		exit(1);
 +	}
-+	return WORD(buf[2], buf[3]);
++	uint16_t id = WORD(buf[2], buf[3]);
++	remember_reservation(id);
++	return id;
  }
  
  static void lbp2900_job_prologue(struct printer_state_s *state)
-@@ -267,6 +288,7 @@
+@@ -267,6 +362,7 @@
  	const struct capt_status_s *status;
  
  	state->sent_job_cont = false;
@@ -472,7 +560,7 @@
  	state->printer_page_offset = 0;
  
  	capt_get_printer_info(state);
-@@ -384,6 +406,9 @@
+@@ -384,6 +480,9 @@
  	 * Default 0x1f (density=7 in bits 5-2). If ink_k is set, shift it.
  	 * Fix: was ink_k, 0x1C, 0x1C, 0x1C (non-uniform); now all 4 bytes equal. */
  	uint8_t td = (dims->ink_k > 0) ? (uint8_t)(dims->ink_k << 2) : 0x1f;
@@ -482,7 +570,7 @@
  
  	/* PaperType: special_mode_for_papertype() result per protocol §2.14.
  	 * Fix: was raw dims->media_type (wrong enum values); now converted correctly.
-@@ -485,11 +510,11 @@
+@@ -485,11 +584,11 @@
  	 */
  	uint8_t pageparms[] = {
  		/* idx  0- 7 */
@@ -497,7 +585,7 @@
  		LO(dims->margin_width), HI(dims->margin_width),
  		/* idx 24-31: MarginH LE, LineSize LE, ImgHeight LE */
  		LO(dims->margin_height), HI(dims->margin_height),
-@@ -515,10 +540,11 @@
+@@ -515,10 +614,11 @@
  		lbp2900_wait_ready(state->ops);
  	}
  
@@ -510,7 +598,7 @@
  	}
  
  	capt_multi_begin(CAPT_MULTI_COMMAND);
-@@ -546,6 +572,7 @@
+@@ -546,6 +646,7 @@
  	const struct capt_status_s *status;
  
  	fprintf(stderr, "DEBUG: CAPT: out-of-paper recovery starting\n");
@@ -518,7 +606,7 @@
  
  	/* 1. GetInputStatus — triggered by Bas1 & NEED_INPUT_STATUS; byte3=0x80 confirms paper-out */
  	capt_sendrecv(CAPT_GET_INPUT_STATUS, NULL, 0, NULL, 0);
-@@ -638,10 +665,22 @@
+@@ -638,10 +739,22 @@
  	capt_get_xstatus_only();
  
  	fprintf(stderr, "DEBUG: CAPT: out-of-paper recovery complete, counters reset to 0\n");
@@ -541,7 +629,7 @@
  static bool lbp2900_page_epilogue(struct printer_state_s *state, const struct page_dims_s *dims)
  {
  	(void) dims;
-@@ -679,9 +718,10 @@
+@@ -679,9 +792,10 @@
  		 * upload, skip the poll loop entirely (spec §3.3, §14 Rule 10). */
  		status = lbp2900_get_status(state->ops);
  		if (status->page_decoding != pipage) {
@@ -553,7 +641,7 @@
  				status = lbp2900_get_status(state->ops);
  			} while (status->page_decoding != pipage);
  		}
-@@ -691,15 +731,14 @@
+@@ -691,15 +805,14 @@
  		capt_sendrecv(CAPT_START_PRINT, buf, 2, NULL, 0);
  	}
  
@@ -574,7 +662,7 @@
  			send_job_start(CAPT_JOBFLAG_CONT);
  			state->sent_job_cont = true;
  		}
-@@ -761,6 +800,8 @@
+@@ -761,60 +874,56 @@
  				? "paper jam" : "door open";
  			fprintf(stderr, "ERROR: CAPT: fatal printer error: %s (Eng=0x%04x) — aborting\n",
  				reason, status->xstat_eng);
@@ -582,8 +670,10 @@
 +				(status->xstat_eng & CAPT_ENG_JAM) ? "media-jam" : "door-open");
  			uint8_t jbuf[2] = { LO(job), HI(job) };
  			capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
++			forget_reservation();
  			exit(1);
-@@ -769,52 +810,44 @@
+ 		}
+ 
  		/* Legacy no-paper flags from extended status */
  		if (FLAG(status, CAPT_FL_NOPAPER2) || FLAG(status, CAPT_FL_NOTREADY)) {
  			fprintf(stderr, "DEBUG: CAPT: no paper\n");
@@ -608,9 +698,10 @@
 -	/* SetJobInfo2(flag=3): send immediately after last page's IC_BLACK_END.
 -	 * Spec §9, §11, §14 Rule 14: do NOT wait for Printed==totalPages first.
 -	 * GetExtendedStatus first to confirm final state, then send flag=3. */
-+	/* End and release the CAPT job while the USB session stays open. */
- 	capt_get_xstatus_only();
+-	capt_get_xstatus_only();
 -	send_job_start(CAPT_JOBFLAG_END);
++	/* End and release the CAPT job while the USB session stays open. */
++	capt_get_xstatus_only();
 +	if (linux_job)
 +		send_job_heartbeat(state);
 +	send_job_start(linux_job ? CAPT_JOBFLAG_END_LIN : CAPT_JOBFLAG_END);
@@ -641,6 +732,7 @@
 +		exit(1);
  	}
 -	return;
++	forget_reservation();
  
 -	/* Linux epilogue: ClearError → DiscardData → GetExtendedStatus
 -	 * → GoOffline(JobID) → ReleaseUnit (protocol §3.1.1 Linux order) */
@@ -661,7 +753,23 @@
  }
  
  static void lbp2900_page_setup(struct printer_state_s *state,
-@@ -914,8 +947,10 @@
+@@ -840,6 +949,7 @@
+ 	capt_sendrecv(CAPT_SET_LED_STATUS, lbp2900_gpio_init, ARRAY_SIZE(lbp2900_gpio_init), NULL, 0);
+ 	send_job_start(CAPT_JOBFLAG_ABORT);
+ 	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
++	forget_reservation();
+ }
+ 
+ static void lbp3010_cancel_cleanup(struct printer_state_s *state)
+@@ -850,6 +960,7 @@
+ 	capt_sendrecv(CAPT_SET_LED_STATUS, lbp3010_gpio_init, ARRAY_SIZE(lbp3010_gpio_init), NULL, 0);
+ 	send_job_start(CAPT_JOBFLAG_ABORT);
+ 	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
++	forget_reservation();
+ }
+ 
+ static void lbp2900_wait_user(struct printer_state_s *state)
+@@ -914,8 +1025,10 @@
  		.gpio_blink = lbp2900_gpio_blink,
  		.gpio_blink_size = ARRAY_SIZE(lbp2900_gpio_blink)
  	},
@@ -712,6 +820,8 @@
 -static void do_print(int fd)
 +static bool valid_raster_header(const struct cups_page_header2_s *header)
  {
+-	bool in_job = false;
+-	ops = printer_detect();
 +	return header->cupsWidth > 0 && header->cupsWidth <= 10000 &&
 +		header->cupsHeight > 0 && header->cupsHeight <= 10000 &&
 +		header->HWResolution[0] == 600 && header->HWResolution[1] == 600 &&
@@ -722,11 +832,6 @@
 +		header->cupsBytesPerLine <= (header->cupsWidth + 7) / 8 + 16 &&
 +		header->cupsRowCount > 0 && header->cupsRowCount <= 256;
 +}
-+
-+static bool do_print(int fd)
-+{
- 	bool in_job = false;
--	ops = printer_detect();
  
 -	if (ops->alloc_state)
 -		state = ops->alloc_state();
@@ -734,7 +839,10 @@
 -		state = calloc(1, sizeof(struct printer_state_s));
 -	state->ops = ops;
 -	state->ipage = 0;
--
++static bool do_print(int fd)
++{
++	bool in_job = false;
+ 
  	raster = cupsRasterOpen(fd, CUPS_RASTER_READ);
 +	if (!raster) {
 +		fprintf(stderr, "ERROR: CAPT: unable to open CUPS raster\n");

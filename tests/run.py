@@ -106,12 +106,16 @@ os.execv(sys.argv[3], sys.argv[3:])
 
 with tempfile.TemporaryDirectory(prefix="capt-test-", dir="/tmp") as temp, socket.socket(socket.AF_UNIX) as listener:
     path = str(pathlib.Path(temp) / "usb.sock")
+    env["TMPDIR"] = temp  # where the filter remembers its reserved CAPT job
+    unit_file = pathlib.Path(temp) / "canon2900-capt-unit"
     listener.bind(path)
     listener.listen()
     daemon = subprocess.Popen([out / "usb-session-unit", "serve", str(listener.fileno())],
                               pass_fds=(listener.fileno(),), env=env)
     try:
         for index in range(1, 9):
+            if index == 5:
+                unit_file.write_text("85\n")  # stale job 0x55 left by an interrupted run
             read_fd, write_fd = os.pipe()
             filter_side, backend_side = socket.socketpair()
             with filter_side, backend_side, tempfile.TemporaryFile() as backend_log:
@@ -138,6 +142,13 @@ with tempfile.TemporaryDirectory(prefix="capt-test-", dir="/tmp") as temp, socke
                     assert f"Mock USB job {index}\n".encode() in backend_output
                     if index == 2:
                         assert b"discarded 3 stale USB reply bytes" in filter_log
+                    if index == 3:
+                        assert b"releasing stale reserved job 119" in filter_log
+                        assert b"recovery 1/3" in filter_log
+                    if index == 5:
+                        assert b"releasing stale reserved job 85" in filter_log
+                        assert b"ReserveUnit error flag" not in filter_log
+                    assert not unit_file.exists(), "reservation not cleared after ReleaseUnit"
                 except subprocess.TimeoutExpired as error:
                     backend_log.seek(0)
                     raise RuntimeError((error.stderr, backend_log.read())) from error
@@ -149,7 +160,9 @@ with tempfile.TemporaryDirectory(prefix="capt-test-", dir="/tmp") as temp, socke
     finally:
         daemon.terminate()
         daemon.wait(timeout=5)
+        env.pop("TMPDIR")
 log("USB session relay: eight consecutive two-page jobs passed with fragmented, BCD and stale replies")
+log("ReserveUnit recovery: stale reservations named by the printer or remembered by the host are released")
 
 log("Physical printing: NOT TESTED. No package was installed and no printer job was sent.")
 (out / "RESULTS.txt").write_text("\n".join(logs) + "\n")

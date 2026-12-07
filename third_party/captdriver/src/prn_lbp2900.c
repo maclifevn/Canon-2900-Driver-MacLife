@@ -203,6 +203,63 @@ static void send_job_start(uint8_t fg)
 	capt_sendrecv(CAPT_SET_JOB_INFO2, buf, sizeof(buf), NULL, 0);
 }
 
+/*
+ * Remember the reserved CAPT job across filter runs.  A job that ends
+ * without ReleaseUnit (crash, cancel, USB loss, another driver) leaves the
+ * printer's unit reserved and every later ReserveUnit fails with bit 0x80.
+ * CUPS gives each filter the same spool TMPDIR, so the next job can release it.
+ */
+static const char *reservation_path(void)
+{
+	static char path[1024];
+	const char *dir = getenv("TMPDIR");
+	if (!dir || !*dir || snprintf(path, sizeof(path), "%s/canon2900-capt-unit", dir) >= (int)sizeof(path))
+		return NULL;
+	return path;
+}
+
+static void remember_reservation(uint16_t id)
+{
+	const char *path = reservation_path();
+	FILE *f = path ? fopen(path, "w") : NULL;
+	if (f) {
+		fprintf(f, "%u\n", id);
+		fclose(f);
+	}
+}
+
+static void forget_reservation(void)
+{
+	const char *path = reservation_path();
+	if (path)
+		unlink(path);
+}
+
+static bool recall_reservation(uint16_t *id)
+{
+	const char *path = reservation_path();
+	FILE *f = path ? fopen(path, "r") : NULL;
+	unsigned value = 0;
+	bool ok = f && fscanf(f, "%u", &value) == 1 && value && value <= 0xffff;
+	if (f)
+		fclose(f);
+	if (ok)
+		*id = (uint16_t)value;
+	return ok;
+}
+
+static void release_stale_unit(uint16_t id)
+{
+	uint16_t current = job;
+	uint8_t jbuf[2] = { LO(id), HI(id) };
+
+	fprintf(stderr, "DEBUG: CAPT: releasing stale reserved job %u\n", id);
+	job = id;
+	send_job_start(CAPT_JOBFLAG_ABORT);
+	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), NULL, 0);
+	job = current;
+}
+
 static size_t reserve_unit(struct printer_state_s *state, uint8_t buf[4])
 {
 	if (uses_linux_job_protocol(state)) {
@@ -227,11 +284,25 @@ static size_t reserve_unit(struct printer_state_s *state, uint8_t buf[4])
 static uint16_t capt_reserve_unit(struct printer_state_s *state)
 {
 	uint8_t buf[4];
-	size_t size = reserve_unit(state, buf);
+	uint16_t stale = 0;
+	size_t size;
 
-	if (size >= 1 && (buf[0] & 0x80)) {
-		fprintf(stderr, "DEBUG: CAPT: ReserveUnit error flag 0x%02x — clearing and retrying\n",
-			buf[0]);
+	/* A previous run that never released its unit: release it up front. */
+	if (recall_reservation(&stale))
+		release_stale_unit(stale);
+	forget_reservation();
+
+	memset(buf, 0, sizeof(buf));
+	size = reserve_unit(state, buf);
+
+	for (int attempt = 1; size >= 1 && (buf[0] & 0x80) && attempt <= 3; attempt++) {
+		fprintf(stderr, "DEBUG: CAPT: ReserveUnit error flag 0x%02x (reply %02x %02x %02x %02x, %zu bytes) — recovery %d/3\n",
+			buf[0], buf[0], buf[1], buf[2], buf[3], size, attempt);
+
+		/* The reply may name the job still holding the unit. */
+		uint16_t holder = size >= 4 ? WORD(buf[2], buf[3]) : 0;
+		if (holder && holder != stale)
+			release_stale_unit(holder);
 
 		/* Go offline first if not already offline */
 		const struct capt_status_s *status = lbp2900_get_status(state->ops);
@@ -249,21 +320,24 @@ static uint16_t capt_reserve_unit(struct printer_state_s *state)
 		capt_sendrecv(CAPT_CLEAR_ERROR, NULL, 0, NULL, 0);
 		capt_sendrecv(CAPT_GO_ONLINE, magicbuf_linux_online, ARRAY_SIZE(magicbuf_linux_online), NULL, 0);
 		lbp2900_wait_ready(state->ops);
+		sleep((unsigned)attempt);
 
-		/* Retry */
+		memset(buf, 0, sizeof(buf));
 		size = reserve_unit(state, buf);
-		if (size >= 1 && (buf[0] & 0x80)) {
-			fprintf(stderr, "ERROR: CAPT: ReserveUnit failed (0x%02x) after error recovery — aborting\n",
-				buf[0]);
-			exit(1);
-		}
+	}
+	if (size >= 1 && (buf[0] & 0x80)) {
+		fprintf(stderr, "ERROR: CAPT: ReserveUnit failed (0x%02x) after error recovery — "
+			"turn the printer off for 10 seconds, then print again\n", buf[0]);
+		exit(1);
 	}
 
 	if (size < sizeof(buf)) {
 		fprintf(stderr, "ERROR: CAPT: ReserveUnit reply did not contain a job ID\n");
 		exit(1);
 	}
-	return WORD(buf[2], buf[3]);
+	uint16_t id = WORD(buf[2], buf[3]);
+	remember_reservation(id);
+	return id;
 }
 
 static void lbp2900_job_prologue(struct printer_state_s *state)
@@ -804,6 +878,7 @@ static bool lbp2900_page_epilogue(struct printer_state_s *state, const struct pa
 				(status->xstat_eng & CAPT_ENG_JAM) ? "media-jam" : "door-open");
 			uint8_t jbuf[2] = { LO(job), HI(job) };
 			capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
+			forget_reservation();
 			exit(1);
 		}
 
@@ -839,6 +914,7 @@ static void lbp2900_job_epilogue(struct printer_state_s *state)
 			size ? release[0] : 0, size);
 		exit(1);
 	}
+	forget_reservation();
 
 	unsigned delivery_attempts = 0;
 	while (1) {
@@ -873,6 +949,7 @@ static void lbp2900_cancel_cleanup(struct printer_state_s *state)
 	capt_sendrecv(CAPT_SET_LED_STATUS, lbp2900_gpio_init, ARRAY_SIZE(lbp2900_gpio_init), NULL, 0);
 	send_job_start(CAPT_JOBFLAG_ABORT);
 	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
+	forget_reservation();
 }
 
 static void lbp3010_cancel_cleanup(struct printer_state_s *state)
@@ -883,6 +960,7 @@ static void lbp3010_cancel_cleanup(struct printer_state_s *state)
 	capt_sendrecv(CAPT_SET_LED_STATUS, lbp3010_gpio_init, ARRAY_SIZE(lbp3010_gpio_init), NULL, 0);
 	send_job_start(CAPT_JOBFLAG_ABORT);
 	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
+	forget_reservation();
 }
 
 static void lbp2900_wait_user(struct printer_state_s *state)

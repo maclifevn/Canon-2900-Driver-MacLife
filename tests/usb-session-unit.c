@@ -9,6 +9,9 @@ static int listener;
 static unsigned jobs;
 static bool reserved, offline, heartbeat, ended;
 static uint16_t page, printing, previous, before_previous;
+/* A reservation left by an earlier job that never sent ReleaseUnit. */
+static uint16_t stale;
+static bool stale_hidden;
 static uint8_t reply[64];
 static size_t reply_size;
 static uint8_t command[65536 + 8192];
@@ -31,6 +34,11 @@ static int session_usb_prepare(const char *uri, char *device_id, int size)
 	assert(!reserved && !reply_size && !command_size);
 	strlcpy(device_id, "MFG:Canon;MDL:LBP2900;", size);
 	fprintf(stderr, "Mock USB job %u\n", ++jobs);
+	/* Job 3: the printer names the stale job. Job 5: only the host remembers it. */
+	if (jobs == 3 || jobs == 5) {
+		stale = jobs == 3 ? 0x77 : 0x55;
+		stale_hidden = jobs == 5;
+	}
 	return CUPS_BACKEND_OK;
 }
 
@@ -78,12 +86,25 @@ static void mock_command(uint16_t cmd, const uint8_t *body)
 	case CAPT_RESERVE_UNIT:
 		assert(!reserved && previous == CAPT_GET_EXTENDED_STATUS &&
 		       before_previous == CAPT_GET_EXTENDED_STATUS);
+		if (stale) {
+			length = 8;
+			data[0] = 0x8c;
+			if (!stale_hidden) {
+				data[2] = LO(stale);
+				data[3] = HI(stale);
+			}
+			break;
+		}
 		reserved = true;
 		heartbeat = ended = false;
 		length = 8;
 		data[2] = LO(jobs);
 		break;
 	case CAPT_SET_JOB_INFO2:
+		if (body[16] == CAPT_JOBFLAG_ABORT) {
+			assert(stale && !reserved && WORD(body[18], body[19]) == stale);
+			break;
+		}
 		assert(reserved && WORD(body[18], body[19]) == jobs);
 		assert(body[16] == CAPT_JOBFLAG_START || body[16] == CAPT_JOBFLAG_CONT ||
 		       body[16] == CAPT_JOBFLAG_END_LIN);
@@ -112,6 +133,12 @@ static void mock_command(uint16_t cmd, const uint8_t *body)
 		printing = page;
 		break;
 	case CAPT_RELEASE_UNIT:
+		if (stale) {
+			assert(!reserved && WORD(body[0], body[1]) == stale);
+			stale = 0;
+			stale_hidden = false;
+			break;
+		}
 		assert(reserved && heartbeat && ended && printing == 2 && WORD(body[0], body[1]) == jobs);
 		reserved = false;
 		break;
