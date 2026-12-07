@@ -253,14 +253,13 @@ static bool recall_reservation(uint16_t *id)
 
 static void release_stale_unit(uint16_t id)
 {
-	uint16_t current = job;
 	uint8_t jbuf[2] = { LO(id), HI(id) };
 
 	fprintf(stderr, "DEBUG: CAPT: releasing stale reserved job %u\n", id);
-	job = id;
-	send_job_start(CAPT_JOBFLAG_ABORT);
-	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), NULL, 0);
-	job = current;
+	/* The printer may already have released it (a late reply to the last
+	 * job's ReleaseUnit); silence here is not an error. */
+	if (!capt_sendrecv_wait(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), NULL, 0, 5.0))
+		fprintf(stderr, "DEBUG: CAPT: no reply releasing stale job %u\n", id);
 }
 
 static size_t reserve_unit(struct printer_state_s *state, uint8_t buf[4])
@@ -941,9 +940,22 @@ static void lbp2900_job_epilogue(struct printer_state_s *state)
 		send_job_heartbeat(state);
 	send_job_start(linux_job ? CAPT_JOBFLAG_END_LIN : CAPT_JOBFLAG_END);
 
+	/* The LBP2900 can hold its ReleaseUnit reply until the sheet is out; a
+	 * cold printer warms up first, which takes well over the usual 15 s. */
 	uint8_t release[2];
 	size_t size = sizeof(release);
-	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), release, &size);
+	const char *wait_env = getenv("CAPT_RELEASE_WAIT");
+	double wait = wait_env && atof(wait_env) > 0 ? atof(wait_env) : 90.0;
+	fprintf(stderr, "INFO: %s\n", TR("Waiting for the printer to finish the page.",
+		"Đang chờ máy in in xong."));
+	if (!capt_sendrecv_wait(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), release, &size, wait)) {
+		/* Every page was accepted, so the job did print. Keep the job ID
+		 * remembered: the next job releases it before reserving the unit,
+		 * and the late reply is discarded as stale data then. */
+		fprintf(stderr, "DEBUG: CAPT: ReleaseUnit reply not received within %.0f s; "
+			"job %u will be released by the next job\n", wait, job);
+		return;
+	}
 	if (linux_job && (size < sizeof(release) || release[0])) {
 		fprintf(stderr, "DEBUG: CAPT: ReleaseUnit failed (status 0x%02x, %zu reply bytes)\n",
 			size ? release[0] : 0, size);

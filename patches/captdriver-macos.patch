@@ -150,14 +150,25 @@
  		exit(1);
  	}
  	if (buf)
-@@ -151,42 +184,62 @@
+@@ -150,43 +183,71 @@
+ 
  void capt_sendrecv(uint16_t cmd, const void *buf, size_t size, void *reply, size_t *reply_size)
  {
++	if (!capt_sendrecv_wait(cmd, buf, size, reply, reply_size, 15.0)) {
++		fprintf(stderr, "DEBUG: CAPT: incomplete reply for command 0x%04x (%zu bytes read)\n", cmd, capt_iosize);
++		fprintf(stderr, "ERROR: %s\n", CAPT_MSG_NO_RESPONSE);
++		exit(1);
++	}
++}
++
++bool capt_sendrecv_wait(uint16_t cmd, const void *buf, size_t size, void *reply, size_t *reply_size,
++	double seconds)
++{
  	capt_send(cmd, buf, size);
 -	capt_recv_buf(0, 6);
 -	if (capt_iosize != 6 || WORD(capt_iobuf[0], capt_iobuf[1]) != cmd) {
 -		fprintf(stderr, "ERROR: CAPT: bad reply from printer, "
-+	double deadline = monotonic_seconds() + 15.0;
++	double deadline = monotonic_seconds() + seconds;
 +	capt_iosize = 0;
 +	if (!capt_read_to(6, deadline))
 +		goto incomplete;
@@ -228,25 +239,28 @@
  	if (reply_size)
 -		*reply_size = capt_iosize;
 +		*reply_size = payload_size;
-+	return;
++	return true;
 +
 +incomplete:
-+	fprintf(stderr, "DEBUG: CAPT: incomplete reply for command 0x%04x (%zu bytes read)\n", cmd, capt_iosize);
-+	fprintf(stderr, "ERROR: %s\n", CAPT_MSG_NO_RESPONSE);
-+	exit(1);
++	return false;
  }
  
  void capt_multi_begin(uint16_t cmd)
 --- a/src/capt-command.h
 +++ b/src/capt-command.h
-@@ -66,6 +66,7 @@
+@@ -66,7 +66,12 @@
  const char *capt_identify(void);
  
  void capt_send(uint16_t cmd, const void *data, size_t size);
 +/* reply_size is the output buffer capacity on entry and the payload length on return. */
  void capt_sendrecv(uint16_t cmd, const void *buf, size_t size, void *reply, size_t *reply_size);
++/* Like capt_sendrecv, but waits up to `seconds` and returns false instead of
++ * exiting when no complete reply arrives. A malformed reply still exits. */
++bool capt_sendrecv_wait(uint16_t cmd, const void *buf, size_t size, void *reply, size_t *reply_size,
++	double seconds);
  
  void capt_multi_begin(uint16_t cmd);
+ void capt_multi_add(uint16_t cmd, const void *data, size_t size);
 --- a/src/capt-i18n.h
 +++ b/src/capt-i18n.h
 @@ -0,0 +1,58 @@
@@ -567,13 +581,10 @@
  /*
   * Parse GetPrinterInfo reply and store Blk/Buf in printer state.
   * Per protocol §2.1 and §9 note 1:
-@@ -194,6 +204,76 @@
- 	/* buf[31] = 0x00 (already zeroed) */
+@@ -197,6 +207,75 @@
+ }
  
- 	capt_sendrecv(CAPT_SET_JOB_INFO2, buf, sizeof(buf), NULL, 0);
-+}
-+
-+/*
+ /*
 + * Remember the reserved CAPT job across filter runs.  A job that ends
 + * without ReleaseUnit (crash, cancel, USB loss, another driver) leaves the
 + * printer's unit reserved and every later ReserveUnit fails with bit 0x80.
@@ -620,14 +631,13 @@
 +
 +static void release_stale_unit(uint16_t id)
 +{
-+	uint16_t current = job;
 +	uint8_t jbuf[2] = { LO(id), HI(id) };
 +
 +	fprintf(stderr, "DEBUG: CAPT: releasing stale reserved job %u\n", id);
-+	job = id;
-+	send_job_start(CAPT_JOBFLAG_ABORT);
-+	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), NULL, 0);
-+	job = current;
++	/* The printer may already have released it (a late reply to the last
++	 * job's ReleaseUnit); silence here is not an error. */
++	if (!capt_sendrecv_wait(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), NULL, 0, 5.0))
++		fprintf(stderr, "DEBUG: CAPT: no reply releasing stale job %u\n", id);
 +}
 +
 +static size_t reserve_unit(struct printer_state_s *state, uint8_t buf[4])
@@ -641,10 +651,13 @@
 +	size_t size = 4;
 +	capt_sendrecv(CAPT_RESERVE_UNIT, magicbuf_0, ARRAY_SIZE(magicbuf_0), buf, &size);
 +	return size;
- }
- 
- /*
-@@ -206,15 +286,27 @@
++}
++
++/*
+  * ReserveUnit with error recovery (all job prologues).
+  *
+  * ReserveUnit reply byte 0: if bit 0x80 is set the printer is in an error
+@@ -206,15 +285,27 @@
   */
  static uint16_t capt_reserve_unit(struct printer_state_s *state)
  {
@@ -678,7 +691,7 @@
  		/* Go offline first if not already offline */
  		const struct capt_status_s *status = lbp2900_get_status(state->ops);
  		if (!FLAG(status, CAPT_FL_OFFLINE)) {
-@@ -231,18 +323,27 @@
+@@ -231,18 +322,27 @@
  		capt_sendrecv(CAPT_CLEAR_ERROR, NULL, 0, NULL, 0);
  		capt_sendrecv(CAPT_GO_ONLINE, magicbuf_linux_online, ARRAY_SIZE(magicbuf_linux_online), NULL, 0);
  		lbp2900_wait_ready(state->ops);
@@ -694,14 +707,14 @@
 -		}
 +		memset(buf, 0, sizeof(buf));
 +		size = reserve_unit(state, buf);
- 	}
++	}
 +	if (size >= 1 && (buf[0] & 0x80)) {
 +		fprintf(stderr, "DEBUG: CAPT: ReserveUnit failed (0x%02x) after error recovery\n", buf[0]);
 +		fprintf(stderr, "ERROR: %s\n", TR(
 +			"The printer is still holding an earlier, unfinished job. Turn the printer off for 10 seconds, turn it on again, then print again.",
 +			"Máy in vẫn đang giữ một lệnh in cũ chưa xong. Tắt máy in khoảng 10 giây, bật lại rồi in lại."));
 +		exit(1);
-+	}
+ 	}
  
 -	return (size >= 4) ? WORD(buf[2], buf[3]) : 0;
 +	if (size < sizeof(buf)) {
@@ -715,7 +728,7 @@
  }
  
  static void lbp2900_job_prologue(struct printer_state_s *state)
-@@ -267,6 +368,7 @@
+@@ -267,6 +367,7 @@
  	const struct capt_status_s *status;
  
  	state->sent_job_cont = false;
@@ -723,7 +736,7 @@
  	state->printer_page_offset = 0;
  
  	capt_get_printer_info(state);
-@@ -384,6 +486,9 @@
+@@ -384,6 +485,9 @@
  	 * Default 0x1f (density=7 in bits 5-2). If ink_k is set, shift it.
  	 * Fix: was ink_k, 0x1C, 0x1C, 0x1C (non-uniform); now all 4 bytes equal. */
  	uint8_t td = (dims->ink_k > 0) ? (uint8_t)(dims->ink_k << 2) : 0x1f;
@@ -733,7 +746,7 @@
  
  	/* PaperType: special_mode_for_papertype() result per protocol §2.14.
  	 * Fix: was raw dims->media_type (wrong enum values); now converted correctly.
-@@ -485,11 +590,11 @@
+@@ -485,11 +589,11 @@
  	 */
  	uint8_t pageparms[] = {
  		/* idx  0- 7 */
@@ -748,7 +761,7 @@
  		LO(dims->margin_width), HI(dims->margin_width),
  		/* idx 24-31: MarginH LE, LineSize LE, ImgHeight LE */
  		LO(dims->margin_height), HI(dims->margin_height),
-@@ -515,10 +620,11 @@
+@@ -515,10 +619,11 @@
  		lbp2900_wait_ready(state->ops);
  	}
  
@@ -761,7 +774,7 @@
  	}
  
  	capt_multi_begin(CAPT_MULTI_COMMAND);
-@@ -546,6 +652,9 @@
+@@ -546,6 +651,9 @@
  	const struct capt_status_s *status;
  
  	fprintf(stderr, "DEBUG: CAPT: out-of-paper recovery starting\n");
@@ -771,7 +784,7 @@
  
  	/* 1. GetInputStatus — triggered by Bas1 & NEED_INPUT_STATUS; byte3=0x80 confirms paper-out */
  	capt_sendrecv(CAPT_GET_INPUT_STATUS, NULL, 0, NULL, 0);
-@@ -638,10 +747,22 @@
+@@ -638,10 +746,22 @@
  	capt_get_xstatus_only();
  
  	fprintf(stderr, "DEBUG: CAPT: out-of-paper recovery complete, counters reset to 0\n");
@@ -794,7 +807,7 @@
  static bool lbp2900_page_epilogue(struct printer_state_s *state, const struct page_dims_s *dims)
  {
  	(void) dims;
-@@ -679,9 +800,10 @@
+@@ -679,9 +799,10 @@
  		 * upload, skip the poll loop entirely (spec §3.3, §14 Rule 10). */
  		status = lbp2900_get_status(state->ops);
  		if (status->page_decoding != pipage) {
@@ -806,7 +819,7 @@
  				status = lbp2900_get_status(state->ops);
  			} while (status->page_decoding != pipage);
  		}
-@@ -691,15 +813,14 @@
+@@ -691,15 +812,14 @@
  		capt_sendrecv(CAPT_START_PRINT, buf, 2, NULL, 0);
  	}
  
@@ -827,7 +840,7 @@
  			send_job_start(CAPT_JOBFLAG_CONT);
  			state->sent_job_cont = true;
  		}
-@@ -757,64 +878,90 @@
+@@ -757,64 +877,103 @@
  		 * in a locked state, then abort.
  		 */
  		if (status->xstat_eng & (CAPT_ENG_JAM | CAPT_ENG_DOOR_OPEN)) {
@@ -898,9 +911,10 @@
 -	/* SetJobInfo2(flag=3): send immediately after last page's IC_BLACK_END.
 -	 * Spec §9, §11, §14 Rule 14: do NOT wait for Printed==totalPages first.
 -	 * GetExtendedStatus first to confirm final state, then send flag=3. */
-+	/* End and release the CAPT job while the USB session stays open. */
- 	capt_get_xstatus_only();
+-	capt_get_xstatus_only();
 -	send_job_start(CAPT_JOBFLAG_END);
++	/* End and release the CAPT job while the USB session stays open. */
++	capt_get_xstatus_only();
 +	if (linux_job)
 +		send_job_heartbeat(state);
 +	send_job_start(linux_job ? CAPT_JOBFLAG_END_LIN : CAPT_JOBFLAG_END);
@@ -922,9 +936,23 @@
 -				break;
 -			usleep(100000);
 -		}
++	/* The LBP2900 can hold its ReleaseUnit reply until the sheet is out; a
++	 * cold printer warms up first, which takes well over the usual 15 s. */
 +	uint8_t release[2];
 +	size_t size = sizeof(release);
-+	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), release, &size);
++	const char *wait_env = getenv("CAPT_RELEASE_WAIT");
++	double wait = wait_env && atof(wait_env) > 0 ? atof(wait_env) : 90.0;
++	fprintf(stderr, "INFO: %s\n", TR("Waiting for the printer to finish the page.",
++		"Đang chờ máy in in xong."));
++	if (!capt_sendrecv_wait(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), release, &size, wait)) {
++		/* Every page was accepted, so the job did print. Keep the job ID
++		 * remembered: the next job releases it before reserving the unit,
++		 * and the late reply is discarded as stale data then. */
++		fprintf(stderr, "DEBUG: CAPT: ReleaseUnit reply not received within %.0f s; "
++			"job %u will be released by the next job\n", wait, job);
++		return;
+ 	}
+-	return;
 +	if (linux_job && (size < sizeof(release) || release[0])) {
 +		fprintf(stderr, "DEBUG: CAPT: ReleaseUnit failed (status 0x%02x, %zu reply bytes)\n",
 +			size ? release[0] : 0, size);
@@ -932,8 +960,7 @@
 +			"The printer did not confirm the end of the job. If pages are missing, print again.",
 +			"Máy in không xác nhận đã xong lệnh in. Nếu thiếu trang, hãy in lại."));
 +		exit(1);
- 	}
--	return;
++	}
 +	forget_reservation();
  
 -	/* Linux epilogue: ClearError → DiscardData → GetExtendedStatus
@@ -955,7 +982,7 @@
  }
  
  static void lbp2900_page_setup(struct printer_state_s *state,
-@@ -840,6 +987,7 @@
+@@ -840,6 +999,7 @@
  	capt_sendrecv(CAPT_SET_LED_STATUS, lbp2900_gpio_init, ARRAY_SIZE(lbp2900_gpio_init), NULL, 0);
  	send_job_start(CAPT_JOBFLAG_ABORT);
  	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
@@ -963,7 +990,7 @@
  }
  
  static void lbp3010_cancel_cleanup(struct printer_state_s *state)
-@@ -850,6 +998,7 @@
+@@ -850,6 +1010,7 @@
  	capt_sendrecv(CAPT_SET_LED_STATUS, lbp3010_gpio_init, ARRAY_SIZE(lbp3010_gpio_init), NULL, 0);
  	send_job_start(CAPT_JOBFLAG_ABORT);
  	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
@@ -971,7 +998,7 @@
  }
  
  static void lbp2900_wait_user(struct printer_state_s *state)
-@@ -914,8 +1063,10 @@
+@@ -914,8 +1075,10 @@
  		.gpio_blink = lbp2900_gpio_blink,
  		.gpio_blink_size = ARRAY_SIZE(lbp2900_gpio_blink)
  	},

@@ -70,7 +70,7 @@ Nếu bạn dùng thử, hãy báo kết quả (máy Mac, phiên bản macOS, in
 
 | Bản | Thay đổi chính |
 |---|---|
-| 0.1.7 | Chọn thông báo tiếng Việt hoặc tiếng Anh lúc cài; thông báo dễ hiểu kèm cách xử lý; báo thêm lỗi không có hộp mực, máy cần sửa chữa, kết nối không hợp lệ; tự sửa máy in thêm bằng nút + |
+| 0.1.7 | Chọn thông báo tiếng Việt hoặc tiếng Anh lúc cài; thông báo dễ hiểu kèm cách xử lý; báo thêm lỗi không có hộp mực, máy cần sửa chữa, kết nối không hợp lệ; tự sửa máy in thêm bằng nút +; không còn báo lỗi sau khi đã in xong |
 | 0.1.6 | Bộ cài nhỏ lại từ 8,5 MB còn khoảng 120 KB; mã nguồn đăng riêng cạnh bộ cài |
 | 0.1.5 | Tự giải phóng lệnh in bị bỏ dở (lỗi ReserveUnit); tự sửa máy in thừa đi qua USB chung |
 | 0.1.4 | Hỗ trợ macOS 15 Sequoia |
@@ -105,7 +105,7 @@ Bộ cài và mã nguồn tương ứng được tạo trong `dist/`. Bản tự
 | Filter CAPT | `/usr/libexec/cups/filter/canon2900-rastertocapt` |
 | Backend USB riêng | `/usr/libexec/cups/backend/canon2900usb` |
 | Dịch vụ giữ phiên USB | `/Library/LaunchDaemons/org.opencapt.lbp2900.usb.plist` |
-| Dịch vụ tự sửa máy in thêm bằng nút + | `/Library/LaunchDaemons/org.opencapt.lbp2900.queuefix.plist` |
+| Dịch vụ tự sửa máy in thêm bằng nút +; không còn báo lỗi sau khi đã in xong | `/Library/LaunchDaemons/org.opencapt.lbp2900.queuefix.plist` |
 | PPD | `/Library/Printers/PPDs/Contents/Resources/Canon-LBP2900-OpenCAPT.ppd` |
 | Hướng dẫn, giấy phép, công cụ gỡ | `/Library/Application Support/Canon LBP2900 OpenCAPT/` |
 | Log cài đặt | `/var/tmp/canon2900-opencapt-install.log` |

@@ -127,6 +127,7 @@ os.execv(sys.argv[3], sys.argv[3:])
 with tempfile.TemporaryDirectory(prefix="capt-test-", dir="/tmp") as temp, socket.socket(socket.AF_UNIX) as listener:
     path = str(pathlib.Path(temp) / "usb.sock")
     env["TMPDIR"] = temp  # where the filter remembers its reserved CAPT job
+    env["CAPT_RELEASE_WAIT"] = "2"  # job 7's printer never answers ReleaseUnit
     unit_file = pathlib.Path(temp) / "canon2900-capt-unit"
     listener.bind(path)
     listener.listen()
@@ -168,7 +169,14 @@ with tempfile.TemporaryDirectory(prefix="capt-test-", dir="/tmp") as temp, socke
                     if index == 5:
                         assert b"releasing stale reserved job 85" in filter_log
                         assert b"ReserveUnit error flag" not in filter_log
-                    assert not unit_file.exists(), "reservation not cleared after ReleaseUnit"
+                    if index == 7:
+                        assert b"ReleaseUnit reply not received" in filter_log
+                        assert unit_file.read_text().strip() == "7", "unanswered job must stay remembered"
+                    else:
+                        assert not unit_file.exists(), "reservation not cleared after ReleaseUnit"
+                    if index == 8:
+                        assert b"releasing stale reserved job 7" in filter_log
+                        assert b"no reply releasing stale job 7" in filter_log
                 except subprocess.TimeoutExpired as error:
                     backend_log.seek(0)
                     raise RuntimeError((error.stderr, backend_log.read())) from error
@@ -181,8 +189,10 @@ with tempfile.TemporaryDirectory(prefix="capt-test-", dir="/tmp") as temp, socke
         daemon.terminate()
         daemon.wait(timeout=5)
         env.pop("TMPDIR")
+        env.pop("CAPT_RELEASE_WAIT")
 log("USB session relay: eight consecutive two-page jobs passed with fragmented, BCD and stale replies")
 log("ReserveUnit recovery: stale reservations named by the printer or remembered by the host are released")
+log("ReleaseUnit: a printed job whose end is never acknowledged completes, and the next job releases it")
 
 # Queue repair: only queues with this package's PPD on usb://Canon/LBP2900 move
 # to canon2900usb (keeping the serial) and are resumed. Fake CUPS tools record calls.

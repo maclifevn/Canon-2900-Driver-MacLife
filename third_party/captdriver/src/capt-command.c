@@ -183,8 +183,18 @@ void capt_send(uint16_t cmd, const void *buf, size_t size)
 
 void capt_sendrecv(uint16_t cmd, const void *buf, size_t size, void *reply, size_t *reply_size)
 {
+	if (!capt_sendrecv_wait(cmd, buf, size, reply, reply_size, 15.0)) {
+		fprintf(stderr, "DEBUG: CAPT: incomplete reply for command 0x%04x (%zu bytes read)\n", cmd, capt_iosize);
+		fprintf(stderr, "ERROR: %s\n", CAPT_MSG_NO_RESPONSE);
+		exit(1);
+	}
+}
+
+bool capt_sendrecv_wait(uint16_t cmd, const void *buf, size_t size, void *reply, size_t *reply_size,
+	double seconds)
+{
 	capt_send(cmd, buf, size);
-	double deadline = monotonic_seconds() + 15.0;
+	double deadline = monotonic_seconds() + seconds;
 	capt_iosize = 0;
 	if (!capt_read_to(6, deadline))
 		goto incomplete;
@@ -234,12 +244,10 @@ void capt_sendrecv(uint16_t cmd, const void *buf, size_t size, void *reply, size
 	}
 	if (reply_size)
 		*reply_size = payload_size;
-	return;
+	return true;
 
 incomplete:
-	fprintf(stderr, "DEBUG: CAPT: incomplete reply for command 0x%04x (%zu bytes read)\n", cmd, capt_iosize);
-	fprintf(stderr, "ERROR: %s\n", CAPT_MSG_NO_RESPONSE);
-	exit(1);
+	return false;
 }
 
 void capt_multi_begin(uint16_t cmd)

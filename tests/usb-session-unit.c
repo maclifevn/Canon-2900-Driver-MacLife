@@ -139,8 +139,15 @@ static void mock_command(uint16_t cmd, const uint8_t *body)
 			stale_hidden = false;
 			break;
 		}
+		if (!reserved) {
+			/* Job 8 releases job 7, which the printer already released: silence. */
+			assert(jobs == 8 && WORD(body[0], body[1]) == 7);
+			return;
+		}
 		assert(reserved && heartbeat && ended && printing == 2 && WORD(body[0], body[1]) == jobs);
 		reserved = false;
+		if (jobs == 7)
+			return; /* job 7: the sheet is out but the reply never comes */
 		break;
 	}
 	frame[0] = LO(cmd);
