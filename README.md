@@ -69,6 +69,7 @@ Không có kernel extension hay yêu cầu tắt SIP/Gatekeeper toàn hệ thố
 - Backend riêng chỉ khám phá LBP2900, báo đúng scheme và dùng USB class của Apple để tránh phụ thuộc plugin Canon cũ.
 - Giữ phiên USB qua các lệnh in liên tiếp, ghép các đoạn phản hồi CAPT và bỏ dữ liệu cũ ở đầu lệnh mới.
 - Ghi nhớ lệnh CAPT đang giữ máy in; lệnh sau tự gửi ReleaseUnit cho lệnh bị bỏ dở và thử ReserveUnit lại tối đa ba lần.
+- Bộ cài chuyển các hàng đợi dùng PPD của gói nhưng đi qua `usb://` của Apple sang `canon2900usb`; filter từ chối chạy qua `usb://`.
 
 Nhánh upstream vẫn giữ trình tự xử lý giấy/nút bấm. Khi hết giấy, có thể cần nạp giấy và nhấn nút trên máy in; khả năng tiếp tục job còn cần thử trên phần cứng.
 

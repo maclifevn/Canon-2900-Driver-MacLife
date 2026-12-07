@@ -451,6 +451,16 @@ int main(int argc, char *argv[])
 		return 1;
 	}
 
+	/* Apple's usb backend neither keeps the CAPT session nor relays its replies
+	 * reliably: jobs stall mid-way and leave the printer reserved. */
+	const char *device_uri = getenv("DEVICE_URI");
+	if (device_uri && *device_uri && strncmp(device_uri, "canon2900usb:", 13) != 0) {
+		fprintf(stderr, "ERROR: CAPT: this queue uses %.*s; print to the Canon LBP2900 queue "
+			"created by the installer (canon2900usb) or reinstall the driver\n",
+			(int)strcspn(device_uri, ":?"), device_uri);
+		return 1;
+	}
+
 	if (argc == 7) {
 		fd = open(argv[6], O_RDONLY);
 		if (fd < 0) {

@@ -54,6 +54,12 @@ for name, data in [("empty.ras", b""), ("invalid.ras", b"Not a CUPS raster file\
     assert b"no pages in job" in result.stderr or b"unable to open CUPS raster" in result.stderr
 log("Built filter: empty and invalid jobs fail before USB communication")
 
+wrong_backend = subprocess.run([str(binary), "1", "tester", "Wrong backend", "1", "", str(out / "invalid.ras")],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5,
+                               env=dict(env, DEVICE_URI="usb://Canon/LBP2900?serial=TEST"))
+assert wrong_backend.returncode == 1 and b"this queue uses usb; print to the Canon LBP2900 queue" in wrong_backend.stderr
+log("Built filter: a queue on Apple's usb backend is refused before USB communication")
+
 # A small, generated PDF checks Apple's real PDF-to-raster path with our PPD.
 objects = [
     b"<< /Type /Catalog /Pages 2 0 R >>",
