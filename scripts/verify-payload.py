@@ -84,5 +84,17 @@ assert info.attrib["identifier"] == "org.opencapt.lbp2900.macos"
 assert info.attrib["version"] == version
 for name in ["preinstall", "postinstall"]:
     assert (expanded / "OpenCAPT-component.pkg/Scripts" / name).read_bytes() == (project / "package/scripts" / name).read_bytes()
+template = (project / "package/language/postinstall.in").read_text()
+for lang in ["vi", "en"]:
+    component = expanded / ("Language-" + lang + ".pkg")
+    info = ET.parse(component / "PackageInfo").getroot()
+    assert info.attrib["identifier"] == "org.opencapt.lbp2900.language." + lang
+    assert info.attrib["version"] == version
+    assert not (component / "Payload").exists(), "language components carry no files"
+    assert (component / "Scripts/postinstall").read_text() == template.replace("@LANG@", lang)
+distribution = (expanded / "Distribution").read_text()
+for needle in ['choice id="lang_vi" start_selected="true"', 'selected="!choices.lang_vi.selected"',
+               "Language-vi.pkg", "Language-en.pkg"]:
+    assert needle in distribution, needle
 assert not any(path.name.startswith("._") for path in expanded.rglob("*"))
 print("Payload verified: ARM64, min macOS 15.0, signatures, system libraries, exact files, scripts and corresponding source.")

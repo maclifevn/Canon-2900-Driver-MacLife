@@ -14,7 +14,8 @@ out = root / "build/tests"
 out.mkdir(parents=True, exist_ok=True)
 src = root / "third_party/captdriver/src"
 logs = []
-env = dict(os.environ, ASAN_OPTIONS="detect_leaks=0:halt_on_error=1",
+# CAPT_LANG pins the message language; the installed language file must not leak in.
+env = dict(os.environ, CAPT_LANG="en", ASAN_OPTIONS="detect_leaks=0:halt_on_error=1",
            UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1")
 
 def run(args, expected=0, timeout=60, **kwargs):
@@ -57,8 +58,21 @@ log("Built filter: empty and invalid jobs fail before USB communication")
 wrong_backend = subprocess.run([str(binary), "1", "tester", "Wrong backend", "1", "", str(out / "invalid.ras")],
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5,
                                env=dict(env, DEVICE_URI="usb://Canon/LBP2900?serial=TEST"))
-assert wrong_backend.returncode == 1 and b"this queue uses usb; print to the Canon LBP2900 queue" in wrong_backend.stderr
+assert wrong_backend.returncode == 1 and b"DEBUG: CAPT: this queue uses usb, not canon2900usb" in wrong_backend.stderr
+assert b"ERROR: This printer uses Apple's generic USB connection" in wrong_backend.stderr
 log("Built filter: a queue on Apple's usb backend is refused before USB communication")
+
+for lang, expected in [("vi", "ERROR: Máy in này đang dùng đường USB chung của Apple"),
+                       ("en", "ERROR: This printer uses Apple's generic USB connection")]:
+    localized = subprocess.run([str(binary), "1", "tester", "Language", "1", "", str(out / "invalid.ras")],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5,
+                               env=dict(env, CAPT_LANG=lang, DEVICE_URI="usb://Canon/LBP2900"))
+    assert expected.encode() in localized.stderr, (lang, localized.stderr)
+    assert b"DEBUG: CAPT: this queue uses usb" in localized.stderr
+empty = subprocess.run([str(binary), "1", "tester", "Language", "1", "", str(out / "empty.ras")],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=5, env=dict(env, CAPT_LANG="vi"))
+assert "ERROR: Dữ liệu in bị lỗi".encode() in empty.stderr or "ERROR: Tài liệu không có trang nào".encode() in empty.stderr, empty.stderr
+log("Messages: Vietnamese and English user messages, technical details kept in DEBUG lines")
 
 # A small, generated PDF checks Apple's real PDF-to-raster path with our PPD.
 objects = [

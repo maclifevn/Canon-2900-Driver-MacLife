@@ -65,6 +65,18 @@ pkgbuild --root "$PAYLOAD" --scripts "$SCRIPT_DIR" \
     --install-location / --ownership recommended "$TASK_PACKAGE/OpenCAPT-component.pkg"
 /usr/bin/python3 "$PROJECT_DIR/scripts/normalize-component.py" \
     "$TASK_PACKAGE/OpenCAPT-component.pkg" "$PAYLOAD" "$SCRIPT_DIR"
+# One payload-free component per message language; the installer lets the
+# user pick exactly one (see Distribution.xml.in).
+for lang in vi en; do
+    LANG_SCRIPTS="$STAGE/language-$lang"
+    rm -rf "$LANG_SCRIPTS"
+    mkdir -p "$LANG_SCRIPTS"
+    sed "s/@LANG@/$lang/g" "$PROJECT_DIR/package/language/postinstall.in" > "$LANG_SCRIPTS/postinstall"
+    chmod 0755 "$LANG_SCRIPTS/postinstall"
+    pkgbuild --nopayload --scripts "$LANG_SCRIPTS" \
+        --identifier "org.opencapt.lbp2900.language.$lang" --version "$VERSION" \
+        "$TASK_PACKAGE/Language-$lang.pkg"
+done
 if [ -n "${DEVELOPER_ID_INSTALLER:-}" ]; then
     productbuild --distribution "$STAGE/Distribution.xml" --resources "$RESOURCES" \
         --package-path "$TASK_PACKAGE" --sign "$DEVELOPER_ID_INSTALLER" --timestamp \

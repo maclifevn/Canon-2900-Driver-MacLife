@@ -5,7 +5,7 @@ VERSION="$(/usr/bin/tr -d '[:space:]' < "$PROJECT_DIR/VERSION")"
 DIST="${OPENCAPT_DIST_DIR:-$PROJECT_DIR/dist}"
 PKG="$DIST/Canon-LBP2900-OpenCAPT-macOS15-27-arm64-$VERSION.pkg"
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-for script in "$PROJECT_DIR"/scripts/*.sh "$PROJECT_DIR"/package/scripts/*; do
+for script in "$PROJECT_DIR"/scripts/*.sh "$PROJECT_DIR"/package/scripts/* "$PROJECT_DIR"/package/language/postinstall.in; do
     sh -n "$script"
 done
 (cd "$DIST" && shasum -a 256 -c SHA256SUMS)

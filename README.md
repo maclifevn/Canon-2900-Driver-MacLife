@@ -6,7 +6,7 @@ Driver cho máy in **Canon LBP2900** cắm USB trực tiếp vào **Mac Apple Si
 
 ## Tải về
 
-[**⬇ Tải Canon-LBP2900-ML-0.1.6.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.6/Canon-LBP2900-ML-0.1.6.pkg) (khoảng 120 KB)
+[**⬇ Tải Canon-LBP2900-ML-0.1.7.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.7/Canon-LBP2900-ML-0.1.7.pkg) (khoảng 120 KB)
 
 | Yêu cầu | |
 |---|---|
@@ -19,14 +19,17 @@ Các bản cũ và file `SHA256SUMS` để đối chiếu nằm ở trang [Relea
 ## Cài đặt
 
 1. Cắm USB, bật máy in và nạp giấy A4.
-2. Mở file `Canon-LBP2900-ML-0.1.6.pkg` vừa tải.
+2. Mở file `Canon-LBP2900-ML-0.1.7.pkg` vừa tải.
 3. Bộ cài **chưa ký Developer ID**, nên lần đầu macOS sẽ chặn. Bấm **Xong**, vào **System Settings → Privacy & Security**, kéo xuống và bấm **Open Anyway** (Vẫn mở) cạnh tên bộ cài.
-4. Làm theo Installer và nhập mật khẩu Mac khi được hỏi.
+4. Ở bước **Kiểu cài đặt** (Installation Type), chọn ngôn ngữ cho thông báo của máy in: giữ dấu chọn **Thông báo bằng tiếng Việt**, hoặc bỏ dấu chọn để dùng tiếng Anh.
+5. Làm theo Installer và nhập mật khẩu Mac khi được hỏi.
 
-Có thể cài bằng Terminal thay cho bước 2–4 (không bị chặn bởi Gatekeeper):
+Muốn đổi ngôn ngữ sau này, chỉ cần chạy lại bộ cài và chọn lại.
+
+Có thể cài bằng Terminal thay cho bước 2–5 (không bị chặn bởi Gatekeeper; thông báo mặc định bằng tiếng Việt):
 
 ```sh
-sudo /usr/sbin/installer -pkg ~/Downloads/Canon-LBP2900-ML-0.1.6.pkg -target /
+sudo /usr/sbin/installer -pkg ~/Downloads/Canon-LBP2900-ML-0.1.7.pkg -target /
 ```
 
 Có thể cài đè lên mọi bản cũ (v0.1.0 trở đi) sau khi các lệnh đang in đã xong.
@@ -36,6 +39,8 @@ Có thể cài đè lên mọi bản cũ (v0.1.0 trở đi) sau khi các lệnh 
 Trong hộp thoại in, chọn máy in **Canon LBP2900**. Mặc định là khổ A4, đen trắng, 600 dpi. Nếu muốn dùng làm máy in mặc định, vào System Settings → Printers & Scanners → **Default printer** và chọn Canon LBP2900.
 
 ## Xử lý lỗi thường gặp
+
+Thông báo lỗi hiện trong cửa sổ hàng đợi in (Print Center) kèm cách xử lý, bằng ngôn ngữ bạn chọn lúc cài. Các lỗi driver nhận biết được: hết giấy, kẹt giấy, mở nắp, không có hộp mực, máy cần sửa chữa, kết nối USB không hợp lệ, mất kết nối và máy in không phản hồi.
 
 **Thấy hai máy in "Canon LBP2900", hoặc in được vài trang rồi dừng.** Khi cắm máy in, macOS đôi khi tự thêm một máy in nữa đi qua đường USB chung của Apple. Driver không chạy ổn định qua đường đó. Hãy cài lại bộ cài (bộ cài tự chuyển máy in đó sang đường USB riêng của driver), hoặc xóa máy in thừa trong Printers & Scanners. Từ v0.1.5, nếu vẫn in nhầm vào máy in thừa, lệnh in sẽ báo lỗi ngay thay vì làm kẹt máy in.
 
@@ -65,6 +70,7 @@ Nếu bạn dùng thử, hãy báo kết quả (máy Mac, phiên bản macOS, in
 
 | Bản | Thay đổi chính |
 |---|---|
+| 0.1.7 | Chọn thông báo tiếng Việt hoặc tiếng Anh lúc cài; thông báo dễ hiểu kèm cách xử lý; báo thêm lỗi không có hộp mực, máy cần sửa chữa, kết nối không hợp lệ |
 | 0.1.6 | Bộ cài nhỏ lại từ 8,5 MB còn khoảng 120 KB; mã nguồn đăng riêng cạnh bộ cài |
 | 0.1.5 | Tự giải phóng lệnh in bị bỏ dở (lỗi ReserveUnit); tự sửa máy in thừa đi qua USB chung |
 | 0.1.4 | Hỗ trợ macOS 15 Sequoia |
@@ -115,6 +121,7 @@ Driver dựa trên [ValdikSS/captdriver](https://github.com/ValdikSS/captdriver)
 - Luôn cập nhật trạng thái mở rộng và bộ đếm trang; báo `PAGE:` và hết giấy, kẹt giấy, mở nắp qua CUPS.
 - Giới hạn số lần chờ máy in; hết thời gian thì báo lỗi thay vì báo in thành công.
 - Từ chối input rỗng hoặc sai định dạng; chỉ nhận raster đơn sắc 600 dpi.
+- Thông báo cho người dùng bằng tiếng Việt hoặc tiếng Anh (chọn lúc cài, lưu ở `/Library/Application Support/Canon LBP2900 OpenCAPT/language`); chi tiết kỹ thuật nằm ở các dòng DEBUG của log CUPS. Báo thêm trạng thái không có hộp mực, service call và kết nối không hợp lệ.
 - Tránh tràn bộ đệm khi một band nén lớn hơn giới hạn của máy in.
 
 Toàn bộ khác biệt với upstream nằm trong [patches/](patches). Xem thêm [SOURCE.md](SOURCE.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) và [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md).

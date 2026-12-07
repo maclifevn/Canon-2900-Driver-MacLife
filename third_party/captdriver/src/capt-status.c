@@ -20,6 +20,7 @@
 #include "capt-status.h"
 
 #include "std.h"
+#include "capt-i18n.h"
 #include "word.h"
 #include "capt-command.h"
 
@@ -133,7 +134,10 @@ const struct capt_status_s *capt_get_xstatus(void)
 void capt_poll_wait(unsigned *attempts, const char *phase)
 {
 	if ((*attempts)++ >= CAPT_MAX_POLLS) {
-		fprintf(stderr, "ERROR: CAPT: timed out waiting for %s; check printer and resume the queue\n", phase);
+		fprintf(stderr, "DEBUG: CAPT: timed out waiting for %s\n", phase);
+		fprintf(stderr, "ERROR: %s\n", TR(
+			"The printer did not respond in time. Check the paper, the cover and the printer lights, then resume the queue.",
+			"Máy in không phản hồi kịp. Kiểm tra giấy, nắp máy và đèn báo trên máy in, rồi bấm Tiếp tục (Resume) trong hàng đợi in."));
 		exit(1);
 	}
 	usleep(100000);

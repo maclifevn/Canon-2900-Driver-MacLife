@@ -1,8 +1,10 @@
 --- a/src/capt-command.c
 +++ b/src/capt-command.c
-@@ -25,8 +25,11 @@
+@@ -24,9 +24,13 @@
+ 
  #include "std.h"
  #include "word.h"
++#include "capt-i18n.h"
  
 +#include <errno.h>
 +#include <poll.h>
@@ -12,7 +14,7 @@
  
  #include <unistd.h>
  
-@@ -36,6 +39,9 @@
+@@ -36,6 +40,9 @@
  static uint8_t capt_iobuf[0x10000];
  static size_t  capt_iosize;
  
@@ -22,7 +24,7 @@
  static void capt_debug_buf(const char *level, size_t size)
  {
  	size_t i;
-@@ -64,61 +70,82 @@
+@@ -64,61 +71,85 @@
  	while (iosize) {
  		cups_sc_status_t status;
  		uint8_t tmpbuf[128];
@@ -34,7 +36,8 @@
  
 -		fwrite(iopos, 1, sendsize, stdout);
 +		if (fwrite(iopos, 1, sendsize, stdout) != sendsize || fflush(stdout)) {
-+			fprintf(stderr, "ERROR: CAPT: USB backend closed the print stream\n");
++			fprintf(stderr, "DEBUG: CAPT: USB backend closed the print stream\n");
++			fprintf(stderr, "ERROR: %s\n", CAPT_MSG_LOST);
 +			exit(1);
 +		}
  		iopos += sendsize;
@@ -63,7 +66,8 @@
 -					(int) status);
 -				exit(1);
 -			}
-+			fprintf(stderr, "ERROR: CAPT: no reply from backend, err=%i\n", (int) status);
++			fprintf(stderr, "DEBUG: CAPT: no reply from backend, err=%i\n", (int) status);
++			fprintf(stderr, "ERROR: %s\n", CAPT_MSG_LOST);
 +			exit(1);
  		}
  	}
@@ -122,7 +126,9 @@
 -				(char *) capt_iobuf, (int *) &capt_iosize, 60.0);
 +				(char *) capt_iobuf, &size, 60.0);
  		if (status != CUPS_SC_STATUS_OK) {
- 			fprintf(stderr, "ERROR: CAPT: unable to communicate with printer\n");
+-			fprintf(stderr, "ERROR: CAPT: unable to communicate with printer\n");
++			fprintf(stderr, "DEBUG: CAPT: unable to communicate with printer\n");
++			fprintf(stderr, "ERROR: %s\n", CAPT_MSG_LOST);
  			exit(1);
  		}
 -		capt_iobuf[capt_iosize] = '\0';
@@ -133,12 +139,24 @@
  			return (const char*) capt_iobuf;
  		usleep(50000);
  	}
-@@ -151,42 +178,60 @@
+@@ -127,7 +158,9 @@
+ static void capt_copy_cmd(uint16_t cmd, const void *buf, size_t size)
+ {
+ 	if (capt_iosize + 4 + size > sizeof(capt_iobuf)) {
+-		fprintf(stderr, "ALERT: bug in CAPT driver, output buffer overflow\n");
++		fprintf(stderr, "DEBUG: CAPT: bug in CAPT driver, output buffer overflow\n");
++		fprintf(stderr, "ALERT: %s\n", TR("Internal driver error (output buffer overflow). Please report this bug.",
++			"Lỗi nội bộ của driver (tràn bộ đệm). Hãy báo lỗi này cho nhóm phát triển."));
+ 		exit(1);
+ 	}
+ 	if (buf)
+@@ -151,42 +184,62 @@
  void capt_sendrecv(uint16_t cmd, const void *buf, size_t size, void *reply, size_t *reply_size)
  {
  	capt_send(cmd, buf, size);
 -	capt_recv_buf(0, 6);
 -	if (capt_iosize != 6 || WORD(capt_iobuf[0], capt_iobuf[1]) != cmd) {
+-		fprintf(stderr, "ERROR: CAPT: bad reply from printer, "
 +	double deadline = monotonic_seconds() + 15.0;
 +	capt_iosize = 0;
 +	if (!capt_read_to(6, deadline))
@@ -156,9 +174,11 @@
 +		++discarded;
 +	}
 +	if (WORD(capt_iobuf[0], capt_iobuf[1]) != cmd || WORD(capt_iobuf[2], capt_iobuf[3]) < 6) {
- 		fprintf(stderr, "ERROR: CAPT: bad reply from printer, "
++		fprintf(stderr, "DEBUG: CAPT: bad reply from printer, "
  				"expected %02X %02X xx xx xx xx, got", LO(cmd), HI(cmd));
- 		capt_debug_buf("ERROR", 6);
+-		capt_debug_buf("ERROR", 6);
++		capt_debug_buf("DEBUG", 6);
++		fprintf(stderr, "ERROR: %s\n", CAPT_MSG_NO_RESPONSE);
  		exit(1);
  	}
 -	while (1) {
@@ -211,7 +231,8 @@
 +	return;
 +
 +incomplete:
-+	fprintf(stderr, "ERROR: CAPT: incomplete reply for command 0x%04x (%zu bytes read)\n", cmd, capt_iosize);
++	fprintf(stderr, "DEBUG: CAPT: incomplete reply for command 0x%04x (%zu bytes read)\n", cmd, capt_iosize);
++	fprintf(stderr, "ERROR: %s\n", CAPT_MSG_NO_RESPONSE);
 +	exit(1);
  }
  
@@ -226,9 +247,75 @@
  void capt_sendrecv(uint16_t cmd, const void *buf, size_t size, void *reply, size_t *reply_size);
  
  void capt_multi_begin(uint16_t cmd);
+--- a/src/capt-i18n.h
++++ b/src/capt-i18n.h
+@@ -0,0 +1,58 @@
++/*
++ * User-facing message language for the Canon LBP2900 macOS package.
++ *
++ * Licensed under the GNU General Public License Version 3 or later.
++ *
++ * The installer writes "vi" or "en" to CAPT_LANGUAGE_FILE. CAPT_LANG in the
++ * environment overrides it (tests); without either, the CUPS job LANG decides.
++ * Only the text after ERROR:/INFO: is translated; DEBUG lines keep the
++ * technical details in English for diagnosis.
++ */
++#pragma once
++
++#include <stdbool.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define CAPT_LANGUAGE_FILE "/Library/Application Support/Canon LBP2900 OpenCAPT/language"
++
++static inline bool capt_lang_is_vi(const char *value)
++{
++	return value && (value[0] == 'v' || value[0] == 'V') && (value[1] == 'i' || value[1] == 'I');
++}
++
++static inline bool capt_lang_vi(void)
++{
++	static int cached = -1;
++	if (cached >= 0)
++		return cached;
++
++	const char *forced = getenv("CAPT_LANG");
++	if (forced && *forced)
++		return (cached = capt_lang_is_vi(forced));
++
++	char value[8] = "";
++	FILE *f = fopen(CAPT_LANGUAGE_FILE, "r");
++	if (f) {
++		bool ok = fgets(value, sizeof(value), f) != NULL;
++		fclose(f);
++		if (ok && value[0] != '\0' && value[0] != '\n')
++			return (cached = capt_lang_is_vi(value));
++	}
++	return (cached = capt_lang_is_vi(getenv("LANG")));
++}
++
++/* Pick the English or Vietnamese text; both must take the same printf arguments. */
++#define TR(en, vi) (capt_lang_vi() ? (vi) : (en))
++
++/* Messages shared by the filter and the USB backend. */
++#define CAPT_MSG_LOST TR( \
++	"Lost connection to the printer. Check the USB cable and that the printer is on, then print again.", \
++	"Mất kết nối với máy in. Kiểm tra dây USB và nguồn máy in, rồi in lại.")
++#define CAPT_MSG_NO_RESPONSE TR( \
++	"The printer is not responding. Turn it off for 10 seconds, turn it on again, then print again.", \
++	"Máy in không phản hồi. Tắt máy in khoảng 10 giây, bật lại rồi in lại.")
++#define CAPT_MSG_BAD_DATA TR( \
++	"The print data is damaged. Print the document again.", \
++	"Dữ liệu in bị lỗi. Hãy in lại tài liệu.")
 --- a/src/capt-status.c
 +++ b/src/capt-status.c
-@@ -24,6 +24,7 @@
+@@ -20,10 +20,12 @@
+ #include "capt-status.h"
+ 
+ #include "std.h"
++#include "capt-i18n.h"
+ #include "word.h"
  #include "capt-command.h"
  
  #include <stdio.h>
@@ -236,7 +323,7 @@
  #include <string.h>
  #include <unistd.h>
  
-@@ -56,19 +57,13 @@
+@@ -56,19 +58,13 @@
  {
  	status.status[0] = WORD(s[0], s[1]);
  
@@ -261,7 +348,7 @@
  	status.aux            = s[CAPT_XSTAT_AUX];    /* byte 9:  Aux auxiliary engine status */
  	status.xstat_cnt      = s[CAPT_XSTAT_CNT];    /* byte 10: Cnt engine flags */
  	status.xstat_pap      = s[CAPT_XSTAT_PAP];    /* byte 11: Pap paper availability */
-@@ -92,7 +87,7 @@
+@@ -92,7 +88,7 @@
  
  static void download_status(uint16_t cmd)
  {
@@ -270,14 +357,17 @@
  	size_t size = sizeof(buf);
  	capt_sendrecv(cmd, NULL, 0, buf, &size);
  	decode_status(buf, size);
-@@ -135,24 +130,36 @@
+@@ -135,24 +131,39 @@
  	return &status;
  }
  
 +void capt_poll_wait(unsigned *attempts, const char *phase)
 +{
 +	if ((*attempts)++ >= CAPT_MAX_POLLS) {
-+		fprintf(stderr, "ERROR: CAPT: timed out waiting for %s; check printer and resume the queue\n", phase);
++		fprintf(stderr, "DEBUG: CAPT: timed out waiting for %s\n", phase);
++		fprintf(stderr, "ERROR: %s\n", TR(
++			"The printer did not respond in time. Check the paper, the cover and the printer lights, then resume the queue.",
++			"Máy in không phản hồi kịp. Kiểm tra giấy, nắp máy và đèn báo trên máy in, rồi bấm Tiếp tục (Resume) trong hàng đợi in."));
 +		exit(1);
 +	}
 +	usleep(100000);
@@ -374,6 +464,59 @@
  	dims->paper_width  = header->cupsPageSize[0] * header->HWResolution[0] / 72.0f;
  	dims->paper_height = header->cupsPageSize[1] * header->HWResolution[1] / 72.0f;
  	dims->toner_save = header->cupsInteger[0];
+--- a/src/printer.c
++++ b/src/printer.c
+@@ -20,6 +20,7 @@
+ #include "printer.h"
+ 
+ #include "std.h"
++#include "capt-i18n.h"
+ #include "capt-command.h"
+ 
+ #include <stdio.h>
+@@ -69,7 +70,9 @@
+ 	const struct printer_rec *r;
+ 	char mdl[size + 1];
+ 	if (! size) {
+-		fprintf(stderr, "ERROR: CAPT: printer model name is empty\n");
++		fprintf(stderr, "DEBUG: CAPT: printer model name is empty\n");
++		fprintf(stderr, "ERROR: %s\n", TR("The connected printer did not report its model. Check that it is a Canon LBP2900.",
++			"Máy in đang cắm không báo tên model. Kiểm tra xem đó có phải Canon LBP2900 không."));
+ 		return NULL;
+ 	}
+ 	memcpy(mdl, model, size);
+@@ -81,15 +84,18 @@
+ 			switch (r->state) {
+ 			case UNSUPPORTED:
+ 				fprintf(stderr,
+-					"ERROR: printer %s is not supported by this driver\n", mdl);
++					TR("ERROR: The printer %s is not supported by this driver.\n",
++					   "ERROR: Driver này không hỗ trợ máy in %s.\n"), mdl);
+ 				exit(1);
+ 			case BROKEN:
+ 				fprintf(stderr,
+-					"WARNING: support of %s is currently broken\n", mdl);
++					TR("WARNING: Support for %s is currently broken.\n",
++					   "WARNING: Hỗ trợ cho %s hiện đang bị lỗi.\n"), mdl);
+ 				break;
+ 			case EXPERIMENTAL:
+ 				fprintf(stderr,
+-					"WARNING: support of %s is experimental\n", mdl);
++					TR("WARNING: Support for %s is experimental.\n",
++					   "WARNING: Hỗ trợ cho %s đang thử nghiệm.\n"), mdl);
+ 				break;
+ 			default:
+ 				break;
+@@ -151,6 +157,8 @@
+ 		pos = delim + 1;
+ 	}
+ 
+-	fprintf(stderr, "ERROR: CAPT: unknown printer '%s'\n", ieee);
++	fprintf(stderr, "DEBUG: CAPT: unknown printer '%s'\n", ieee);
++	fprintf(stderr, "ERROR: %s\n", TR("The connected printer is not a Canon LBP2900.",
++		"Máy in đang cắm không phải Canon LBP2900."));
+ 	exit(1);
+ }
 --- a/src/printer.h
 +++ b/src/printer.h
 @@ -37,6 +37,7 @@
@@ -386,7 +529,24 @@
  	bool startprint_sent;      /* StartPrint was already sent in streaming mode */
 --- a/src/prn_lbp2900.c
 +++ b/src/prn_lbp2900.c
-@@ -47,6 +47,7 @@
+@@ -22,6 +22,7 @@
+ #include "word.h"
+ #include "capt-command.h"
+ #include "capt-status.h"
++#include "capt-i18n.h"
+ #include "generic-ops.h"
+ #include "hiscoa-common.h"
+ #include "hiscoa-compress.h"
+@@ -35,6 +36,8 @@
+ #include <unistd.h>
+ 
+ uint16_t job;
++/* Engine attention flags last reported to CUPS (no cartridge, service call, ...). */
++static uint16_t reported_attention;
+ 
+ struct printer_gpio_s {
+ 	const uint8_t (*init);
+@@ -47,6 +50,7 @@
  
  	const struct capt_status_s * (*get_status) (void);
  	void (*wait_ready) (void);
@@ -394,7 +554,7 @@
  };
  
  static const uint8_t magicbuf_0[] = {
-@@ -103,6 +104,12 @@
+@@ -103,6 +107,12 @@
  	lops->wait_ready();
  }
  
@@ -407,10 +567,13 @@
  /*
   * Parse GetPrinterInfo reply and store Blk/Buf in printer state.
   * Per protocol §2.1 and §9 note 1:
-@@ -197,6 +204,76 @@
- }
+@@ -194,6 +204,76 @@
+ 	/* buf[31] = 0x00 (already zeroed) */
  
- /*
+ 	capt_sendrecv(CAPT_SET_JOB_INFO2, buf, sizeof(buf), NULL, 0);
++}
++
++/*
 + * Remember the reserved CAPT job across filter runs.  A job that ends
 + * without ReleaseUnit (crash, cancel, USB loss, another driver) leaves the
 + * printer's unit reserved and every later ReserveUnit fails with bit 0x80.
@@ -478,13 +641,10 @@
 +	size_t size = 4;
 +	capt_sendrecv(CAPT_RESERVE_UNIT, magicbuf_0, ARRAY_SIZE(magicbuf_0), buf, &size);
 +	return size;
-+}
-+
-+/*
-  * ReserveUnit with error recovery (all job prologues).
-  *
-  * ReserveUnit reply byte 0: if bit 0x80 is set the printer is in an error
-@@ -206,15 +283,27 @@
+ }
+ 
+ /*
+@@ -206,15 +286,27 @@
   */
  static uint16_t capt_reserve_unit(struct printer_state_s *state)
  {
@@ -518,7 +678,7 @@
  		/* Go offline first if not already offline */
  		const struct capt_status_s *status = lbp2900_get_status(state->ops);
  		if (!FLAG(status, CAPT_FL_OFFLINE)) {
-@@ -231,18 +320,24 @@
+@@ -231,18 +323,27 @@
  		capt_sendrecv(CAPT_CLEAR_ERROR, NULL, 0, NULL, 0);
  		capt_sendrecv(CAPT_GO_ONLINE, magicbuf_linux_online, ARRAY_SIZE(magicbuf_linux_online), NULL, 0);
  		lbp2900_wait_ready(state->ops);
@@ -536,14 +696,17 @@
 +		size = reserve_unit(state, buf);
  	}
 +	if (size >= 1 && (buf[0] & 0x80)) {
-+		fprintf(stderr, "ERROR: CAPT: ReserveUnit failed (0x%02x) after error recovery — "
-+			"turn the printer off for 10 seconds, then print again\n", buf[0]);
++		fprintf(stderr, "DEBUG: CAPT: ReserveUnit failed (0x%02x) after error recovery\n", buf[0]);
++		fprintf(stderr, "ERROR: %s\n", TR(
++			"The printer is still holding an earlier, unfinished job. Turn the printer off for 10 seconds, turn it on again, then print again.",
++			"Máy in vẫn đang giữ một lệnh in cũ chưa xong. Tắt máy in khoảng 10 giây, bật lại rồi in lại."));
 +		exit(1);
 +	}
  
 -	return (size >= 4) ? WORD(buf[2], buf[3]) : 0;
 +	if (size < sizeof(buf)) {
-+		fprintf(stderr, "ERROR: CAPT: ReserveUnit reply did not contain a job ID\n");
++		fprintf(stderr, "DEBUG: CAPT: ReserveUnit reply did not contain a job ID\n");
++		fprintf(stderr, "ERROR: %s\n", CAPT_MSG_NO_RESPONSE);
 +		exit(1);
 +	}
 +	uint16_t id = WORD(buf[2], buf[3]);
@@ -552,7 +715,7 @@
  }
  
  static void lbp2900_job_prologue(struct printer_state_s *state)
-@@ -267,6 +362,7 @@
+@@ -267,6 +368,7 @@
  	const struct capt_status_s *status;
  
  	state->sent_job_cont = false;
@@ -560,7 +723,7 @@
  	state->printer_page_offset = 0;
  
  	capt_get_printer_info(state);
-@@ -384,6 +480,9 @@
+@@ -384,6 +486,9 @@
  	 * Default 0x1f (density=7 in bits 5-2). If ink_k is set, shift it.
  	 * Fix: was ink_k, 0x1C, 0x1C, 0x1C (non-uniform); now all 4 bytes equal. */
  	uint8_t td = (dims->ink_k > 0) ? (uint8_t)(dims->ink_k << 2) : 0x1f;
@@ -570,7 +733,7 @@
  
  	/* PaperType: special_mode_for_papertype() result per protocol §2.14.
  	 * Fix: was raw dims->media_type (wrong enum values); now converted correctly.
-@@ -485,11 +584,11 @@
+@@ -485,11 +590,11 @@
  	 */
  	uint8_t pageparms[] = {
  		/* idx  0- 7 */
@@ -585,7 +748,7 @@
  		LO(dims->margin_width), HI(dims->margin_width),
  		/* idx 24-31: MarginH LE, LineSize LE, ImgHeight LE */
  		LO(dims->margin_height), HI(dims->margin_height),
-@@ -515,10 +614,11 @@
+@@ -515,10 +620,11 @@
  		lbp2900_wait_ready(state->ops);
  	}
  
@@ -598,15 +761,17 @@
  	}
  
  	capt_multi_begin(CAPT_MULTI_COMMAND);
-@@ -546,6 +646,7 @@
+@@ -546,6 +652,9 @@
  	const struct capt_status_s *status;
  
  	fprintf(stderr, "DEBUG: CAPT: out-of-paper recovery starting\n");
-+	fprintf(stderr, "STATE: +media-empty\nINFO: Load paper and press the printer's button\n");
++	fprintf(stderr, "STATE: +media-empty\nINFO: %s\n", TR(
++		"Out of paper. Load paper, then press the button on the printer.",
++		"Hết giấy. Nạp giấy rồi nhấn nút trên máy in."));
  
  	/* 1. GetInputStatus — triggered by Bas1 & NEED_INPUT_STATUS; byte3=0x80 confirms paper-out */
  	capt_sendrecv(CAPT_GET_INPUT_STATUS, NULL, 0, NULL, 0);
-@@ -638,10 +739,22 @@
+@@ -638,10 +747,22 @@
  	capt_get_xstatus_only();
  
  	fprintf(stderr, "DEBUG: CAPT: out-of-paper recovery complete, counters reset to 0\n");
@@ -629,7 +794,7 @@
  static bool lbp2900_page_epilogue(struct printer_state_s *state, const struct page_dims_s *dims)
  {
  	(void) dims;
-@@ -679,9 +792,10 @@
+@@ -679,9 +800,10 @@
  		 * upload, skip the poll loop entirely (spec §3.3, §14 Rule 10). */
  		status = lbp2900_get_status(state->ops);
  		if (status->page_decoding != pipage) {
@@ -641,7 +806,7 @@
  				status = lbp2900_get_status(state->ops);
  			} while (status->page_decoding != pipage);
  		}
-@@ -691,15 +805,14 @@
+@@ -691,15 +813,14 @@
  		capt_sendrecv(CAPT_START_PRINT, buf, 2, NULL, 0);
  	}
  
@@ -662,10 +827,22 @@
  			send_job_start(CAPT_JOBFLAG_CONT);
  			state->sent_job_cont = true;
  		}
-@@ -761,60 +874,56 @@
- 				? "paper jam" : "door open";
- 			fprintf(stderr, "ERROR: CAPT: fatal printer error: %s (Eng=0x%04x) — aborting\n",
- 				reason, status->xstat_eng);
+@@ -757,64 +878,90 @@
+ 		 * in a locked state, then abort.
+ 		 */
+ 		if (status->xstat_eng & (CAPT_ENG_JAM | CAPT_ENG_DOOR_OPEN)) {
+-			const char *reason = (status->xstat_eng & CAPT_ENG_JAM)
+-				? "paper jam" : "door open";
+-			fprintf(stderr, "ERROR: CAPT: fatal printer error: %s (Eng=0x%04x) — aborting\n",
+-				reason, status->xstat_eng);
++			bool jam = status->xstat_eng & CAPT_ENG_JAM;
++			fprintf(stderr, "DEBUG: CAPT: fatal printer error: %s (Eng=0x%04x) — aborting\n",
++				jam ? "paper jam" : "door open", status->xstat_eng);
++			fprintf(stderr, "ERROR: %s\n", jam
++				? TR("Paper jam. Remove the jammed paper, close the cover, then print again.",
++				     "Kẹt giấy. Gỡ giấy bị kẹt, đóng nắp máy rồi in lại.")
++				: TR("The printer cover is open. Close it, then print again.",
++				     "Nắp máy in đang mở. Đóng nắp rồi in lại."));
 +			fprintf(stderr, "STATE: +%s\n",
 +				(status->xstat_eng & CAPT_ENG_JAM) ? "media-jam" : "door-open");
  			uint8_t jbuf[2] = { LO(job), HI(job) };
@@ -674,6 +851,29 @@
  			exit(1);
  		}
  
++		/*
++		 * Conditions the printer may recover from by itself or after the
++		 * user acts: report them and keep waiting. If they persist, the
++		 * page-acceptance timeout ends the job with a clear error.
++		 */
++		uint16_t attention = status->xstat_eng &
++			(CAPT_ENG_NO_CARTRIDGE | CAPT_ENG_SERVICE_CALL | CAPT_ENG_ILLEGAL_CONN);
++		if (attention != reported_attention) {
++			reported_attention = attention;
++			if (attention) {
++				fprintf(stderr, "DEBUG: CAPT: printer attention flags Eng=0x%04x\n", status->xstat_eng);
++				const char *message = (attention & CAPT_ENG_NO_CARTRIDGE)
++					? TR("No toner cartridge. Insert the cartridge and close the cover.",
++					     "Không có hộp mực. Lắp hộp mực rồi đóng nắp máy.")
++					: (attention & CAPT_ENG_SERVICE_CALL)
++					? TR("The printer reports a hardware fault. Turn it off and on again; if the fault remains, the printer needs servicing.",
++					     "Máy in báo lỗi phần cứng. Tắt rồi bật lại máy in; nếu vẫn lỗi, máy in cần được sửa chữa.")
++					: TR("The printer reports an invalid connection. Connect it directly to the Mac with a USB cable, without a hub.",
++					     "Máy in báo kết nối không hợp lệ. Cắm máy in trực tiếp vào Mac bằng dây USB, không qua hub.");
++				fprintf(stderr, "INFO: %s\n", message);
++			}
++		}
++
  		/* Legacy no-paper flags from extended status */
  		if (FLAG(status, CAPT_FL_NOPAPER2) || FLAG(status, CAPT_FL_NOTREADY)) {
  			fprintf(stderr, "DEBUG: CAPT: no paper\n");
@@ -698,10 +898,9 @@
 -	/* SetJobInfo2(flag=3): send immediately after last page's IC_BLACK_END.
 -	 * Spec §9, §11, §14 Rule 14: do NOT wait for Printed==totalPages first.
 -	 * GetExtendedStatus first to confirm final state, then send flag=3. */
--	capt_get_xstatus_only();
--	send_job_start(CAPT_JOBFLAG_END);
 +	/* End and release the CAPT job while the USB session stays open. */
-+	capt_get_xstatus_only();
+ 	capt_get_xstatus_only();
+-	send_job_start(CAPT_JOBFLAG_END);
 +	if (linux_job)
 +		send_job_heartbeat(state);
 +	send_job_start(linux_job ? CAPT_JOBFLAG_END_LIN : CAPT_JOBFLAG_END);
@@ -727,8 +926,11 @@
 +	size_t size = sizeof(release);
 +	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), release, &size);
 +	if (linux_job && (size < sizeof(release) || release[0])) {
-+		fprintf(stderr, "ERROR: CAPT: ReleaseUnit failed (status 0x%02x, %zu reply bytes)\n",
++		fprintf(stderr, "DEBUG: CAPT: ReleaseUnit failed (status 0x%02x, %zu reply bytes)\n",
 +			size ? release[0] : 0, size);
++		fprintf(stderr, "ERROR: %s\n", TR(
++			"The printer did not confirm the end of the job. If pages are missing, print again.",
++			"Máy in không xác nhận đã xong lệnh in. Nếu thiếu trang, hãy in lại."));
 +		exit(1);
  	}
 -	return;
@@ -753,7 +955,7 @@
  }
  
  static void lbp2900_page_setup(struct printer_state_s *state,
-@@ -840,6 +949,7 @@
+@@ -840,6 +987,7 @@
  	capt_sendrecv(CAPT_SET_LED_STATUS, lbp2900_gpio_init, ARRAY_SIZE(lbp2900_gpio_init), NULL, 0);
  	send_job_start(CAPT_JOBFLAG_ABORT);
  	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
@@ -761,7 +963,7 @@
  }
  
  static void lbp3010_cancel_cleanup(struct printer_state_s *state)
-@@ -850,6 +960,7 @@
+@@ -850,6 +998,7 @@
  	capt_sendrecv(CAPT_SET_LED_STATUS, lbp3010_gpio_init, ARRAY_SIZE(lbp3010_gpio_init), NULL, 0);
  	send_job_start(CAPT_JOBFLAG_ABORT);
  	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
@@ -769,7 +971,7 @@
  }
  
  static void lbp2900_wait_user(struct printer_state_s *state)
-@@ -914,8 +1025,10 @@
+@@ -914,8 +1063,10 @@
  		.gpio_blink = lbp2900_gpio_blink,
  		.gpio_blink_size = ARRAY_SIZE(lbp2900_gpio_blink)
  	},
@@ -784,7 +986,15 @@
  
 --- a/src/rastertocapt.c
 +++ b/src/rastertocapt.c
-@@ -25,7 +25,9 @@
+@@ -18,6 +18,7 @@
+  */
+ 
+ #include "std.h"
++#include "capt-i18n.h"
+ #include "printer.h"
+ #include "paper.h"
+ 
+@@ -25,7 +26,9 @@
  #include <fcntl.h>
  #include <signal.h>
  #include <stdio.h>
@@ -794,7 +1004,31 @@
  
  #include <cups/raster.h>
  
-@@ -227,6 +229,18 @@
+@@ -135,11 +138,11 @@
+ 	}
+ 
+ 	if (header->cupsBytesPerLine > dims->line_size)
+-		fprintf(stderr, "INFO: cutting line from %u to %u bytes\n",
++		fprintf(stderr, "DEBUG: CAPT: cutting line from %u to %u bytes\n",
+ 				header->cupsBytesPerLine, dims->line_size);
+ 
+ 	if (header->cupsHeight > dims->num_lines)
+-		fprintf(stderr, "INFO: cutting image from %u to %u lines\n",
++		fprintf(stderr, "DEBUG: CAPT: cutting image from %u to %u lines\n",
+ 				header->cupsHeight, dims->num_lines);
+ 
+ 	linebuf = calloc(1, header->cupsBytesPerLine);
+@@ -165,7 +168,8 @@
+ 			if (iline + start < header->cupsHeight) {
+ 				if (cupsRasterReadPixels(raster, linebuf, header->cupsBytesPerLine)
+ 								!= header->cupsBytesPerLine) {
+-					fprintf(stderr, "ERROR: CAPT: broken raster file\n");
++					fprintf(stderr, "DEBUG: CAPT: broken raster file\n");
++					fprintf(stderr, "ERROR: %s\n", CAPT_MSG_BAD_DATA);
+ 					exit(1);
+ 				}
+ 			} else {
+@@ -227,6 +231,18 @@
  		if (band->size == 0)
  			continue;
  
@@ -813,7 +1047,7 @@
  		/* If adding this band would exceed chunk_max, send the current group first. */
  		if (group_size > 0 && group_size + band->size > chunk_max) {
  			state->ops->send_band(state, groupbuf, group_size);
-@@ -272,19 +286,28 @@
+@@ -272,19 +288,29 @@
  	exit(1);
  }
  
@@ -845,21 +1079,26 @@
  
  	raster = cupsRasterOpen(fd, CUPS_RASTER_READ);
 +	if (!raster) {
-+		fprintf(stderr, "ERROR: CAPT: unable to open CUPS raster\n");
++		fprintf(stderr, "DEBUG: CAPT: unable to open CUPS raster\n");
++		fprintf(stderr, "ERROR: %s\n", CAPT_MSG_BAD_DATA);
 +		return false;
 +	}
  
  	fprintf(stderr, "DEBUG: CAPT: rastertocapt is rendering\n");
  
-@@ -297,6 +320,23 @@
+@@ -296,7 +322,27 @@
+ 
  			if (! cupsRasterReadHeader2(raster, &header))
  				break; /* no more pages */
- 
++
 +			if (!valid_raster_header(&header)) {
-+				fprintf(stderr, "ERROR: CAPT: expected 600 dpi monochrome CUPS raster\n");
++				fprintf(stderr, "DEBUG: CAPT: expected 600 dpi monochrome CUPS raster\n");
++				fprintf(stderr, "ERROR: %s\n", TR(
++					"This print job uses settings the printer does not support. Choose the Canon LBP2900 printer and print again.",
++					"Lệnh in dùng thiết lập mà máy in không hỗ trợ. Chọn máy in Canon LBP2900 rồi in lại."));
 +				exit(1);
 +			}
-+
+ 
 +			/* Reject empty/invalid input before opening the USB print path. */
 +			if (!state) {
 +				ops = printer_detect();
@@ -875,7 +1114,7 @@
  			cached_page = calloc(1, sizeof(struct cached_page_s));
  			if (! cached_page)
  				abort();
-@@ -352,6 +392,7 @@
+@@ -352,6 +398,7 @@
  		}
  
  		page_printed = true;
@@ -883,14 +1122,18 @@
  
  		if (page_printed) {
  			while (cached_page->bands) {
-@@ -371,11 +412,14 @@
+@@ -371,11 +418,17 @@
  		in_job = false;
  	}
  
 -	if (! state->ipage)
+-		fprintf(stderr, "ERROR: CAPT: no pages in job\n");
 +	bool success = state && state->ipage > 0;
-+	if (! success)
- 		fprintf(stderr, "ERROR: CAPT: no pages in job\n");
++	if (! success) {
++		fprintf(stderr, "DEBUG: CAPT: no pages in job\n");
++		fprintf(stderr, "ERROR: %s\n", TR("The document has no pages to print.",
++			"Tài liệu không có trang nào để in."));
++	}
  
  	cupsRasterClose(raster);
 +	raster = NULL;
@@ -899,7 +1142,7 @@
  }
  
  
-@@ -407,6 +451,16 @@
+@@ -407,20 +460,35 @@
  		return 1;
  	}
  
@@ -907,16 +1150,24 @@
 +	 * reliably: jobs stall mid-way and leave the printer reserved. */
 +	const char *device_uri = getenv("DEVICE_URI");
 +	if (device_uri && *device_uri && strncmp(device_uri, "canon2900usb:", 13) != 0) {
-+		fprintf(stderr, "ERROR: CAPT: this queue uses %.*s; print to the Canon LBP2900 queue "
-+			"created by the installer (canon2900usb) or reinstall the driver\n",
++		fprintf(stderr, "DEBUG: CAPT: this queue uses %.*s, not canon2900usb\n",
 +			(int)strcspn(device_uri, ":?"), device_uri);
++		fprintf(stderr, "ERROR: %s\n", TR(
++			"This printer uses Apple's generic USB connection, which this driver does not support. "
++			"Print to the \"Canon LBP2900\" printer created by the installer, or reinstall the driver.",
++			"Máy in này đang dùng đường USB chung của Apple, driver không hỗ trợ. "
++			"Hãy in vào máy in \"Canon LBP2900\" do bộ cài tạo, hoặc cài lại driver."));
 +		return 1;
 +	}
 +
  	if (argc == 7) {
  		fd = open(argv[6], O_RDONLY);
  		if (fd < 0) {
-@@ -416,11 +470,11 @@
+-			fprintf(stderr, "ERROR: unable to open %s: %s\n", argv[6], strerror(errno));
++			fprintf(stderr, "DEBUG: CAPT: unable to open %s: %s\n", argv[6], strerror(errno));
++			fprintf(stderr, "ERROR: %s\n", CAPT_MSG_BAD_DATA);
+ 			return 1;
+ 		}
  	}
  
  	fprintf(stderr, "DEBUG: CAPT: rastertocapt started\n");

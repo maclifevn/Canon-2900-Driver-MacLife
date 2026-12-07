@@ -4,11 +4,27 @@
     <organization>org.opencapt.lbp2900.macos</organization>
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
     <allowed-os-versions><os-version min="15.0"/></allowed-os-versions>
-    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+    <options customize="always" require-scripts="false" hostArchitectures="arm64"/>
     <welcome file="welcome.html"/>
     <license file="license.txt"/>
     <conclusion file="conclusion.html"/>
-    <choices-outline><line choice="driver"/></choices-outline>
+    <choices-outline>
+        <line choice="driver"/>
+        <line choice="lang_vi"/>
+        <line choice="lang_en"/>
+    </choices-outline>
     <choice id="driver" visible="false"><pkg-ref id="org.opencapt.lbp2900.macos"/></choice>
+    <!-- One checkbox chooses the message language: checked = Vietnamese,
+         unchecked = English (the hidden choice follows it). -->
+    <choice id="lang_vi" start_selected="true"
+        title="Thông báo bằng tiếng Việt (Vietnamese messages)"
+        description="Đánh dấu: thông báo lỗi và trạng thái máy in hiện bằng tiếng Việt. Bỏ đánh dấu: hiện bằng tiếng Anh. — Checked: printer status and error messages in Vietnamese. Unchecked: in English.">
+        <pkg-ref id="org.opencapt.lbp2900.language.vi"/>
+    </choice>
+    <choice id="lang_en" visible="false" selected="!choices.lang_vi.selected">
+        <pkg-ref id="org.opencapt.lbp2900.language.en"/>
+    </choice>
     <pkg-ref id="org.opencapt.lbp2900.macos" version="@VERSION@">OpenCAPT-component.pkg</pkg-ref>
+    <pkg-ref id="org.opencapt.lbp2900.language.vi" version="@VERSION@">Language-vi.pkg</pkg-ref>
+    <pkg-ref id="org.opencapt.lbp2900.language.en" version="@VERSION@">Language-en.pkg</pkg-ref>
 </installer-gui-script>

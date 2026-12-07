@@ -32,4 +32,7 @@ fi
     /Library/Printers/PPDs/Contents/Resources/Canon-LBP2900-OpenCAPT.ppd
 /bin/rm -rf "/Library/Application Support/Canon LBP2900 OpenCAPT"
 /usr/sbin/pkgutil --forget "$PKG_ID" >/dev/null
+for lang in vi en; do
+    /usr/sbin/pkgutil --forget "org.opencapt.lbp2900.language.$lang" >/dev/null 2>&1 || true
+done
 echo "Canon LBP2900 OpenCAPT removed."

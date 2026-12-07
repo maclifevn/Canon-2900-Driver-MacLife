@@ -20,6 +20,7 @@
 #include "printer.h"
 
 #include "std.h"
+#include "capt-i18n.h"
 #include "capt-command.h"
 
 #include <stdio.h>
@@ -69,7 +70,9 @@ static const struct printer_ops_s *find_ops(const char *model, size_t size)
 	const struct printer_rec *r;
 	char mdl[size + 1];
 	if (! size) {
-		fprintf(stderr, "ERROR: CAPT: printer model name is empty\n");
+		fprintf(stderr, "DEBUG: CAPT: printer model name is empty\n");
+		fprintf(stderr, "ERROR: %s\n", TR("The connected printer did not report its model. Check that it is a Canon LBP2900.",
+			"Máy in đang cắm không báo tên model. Kiểm tra xem đó có phải Canon LBP2900 không."));
 		return NULL;
 	}
 	memcpy(mdl, model, size);
@@ -81,15 +84,18 @@ static const struct printer_ops_s *find_ops(const char *model, size_t size)
 			switch (r->state) {
 			case UNSUPPORTED:
 				fprintf(stderr,
-					"ERROR: printer %s is not supported by this driver\n", mdl);
+					TR("ERROR: The printer %s is not supported by this driver.\n",
+					   "ERROR: Driver này không hỗ trợ máy in %s.\n"), mdl);
 				exit(1);
 			case BROKEN:
 				fprintf(stderr,
-					"WARNING: support of %s is currently broken\n", mdl);
+					TR("WARNING: Support for %s is currently broken.\n",
+					   "WARNING: Hỗ trợ cho %s hiện đang bị lỗi.\n"), mdl);
 				break;
 			case EXPERIMENTAL:
 				fprintf(stderr,
-					"WARNING: support of %s is experimental\n", mdl);
+					TR("WARNING: Support for %s is experimental.\n",
+					   "WARNING: Hỗ trợ cho %s đang thử nghiệm.\n"), mdl);
 				break;
 			default:
 				break;
@@ -151,6 +157,8 @@ const struct printer_ops_s *printer_detect(void)
 		pos = delim + 1;
 	}
 
-	fprintf(stderr, "ERROR: CAPT: unknown printer '%s'\n", ieee);
+	fprintf(stderr, "DEBUG: CAPT: unknown printer '%s'\n", ieee);
+	fprintf(stderr, "ERROR: %s\n", TR("The connected printer is not a Canon LBP2900.",
+		"Máy in đang cắm không phải Canon LBP2900."));
 	exit(1);
 }

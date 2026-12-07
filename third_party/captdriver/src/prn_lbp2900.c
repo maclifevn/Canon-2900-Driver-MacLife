@@ -22,6 +22,7 @@
 #include "word.h"
 #include "capt-command.h"
 #include "capt-status.h"
+#include "capt-i18n.h"
 #include "generic-ops.h"
 #include "hiscoa-common.h"
 #include "hiscoa-compress.h"
@@ -35,6 +36,8 @@
 #include <unistd.h>
 
 uint16_t job;
+/* Engine attention flags last reported to CUPS (no cartridge, service call, ...). */
+static uint16_t reported_attention;
 
 struct printer_gpio_s {
 	const uint8_t (*init);
@@ -326,13 +329,16 @@ static uint16_t capt_reserve_unit(struct printer_state_s *state)
 		size = reserve_unit(state, buf);
 	}
 	if (size >= 1 && (buf[0] & 0x80)) {
-		fprintf(stderr, "ERROR: CAPT: ReserveUnit failed (0x%02x) after error recovery — "
-			"turn the printer off for 10 seconds, then print again\n", buf[0]);
+		fprintf(stderr, "DEBUG: CAPT: ReserveUnit failed (0x%02x) after error recovery\n", buf[0]);
+		fprintf(stderr, "ERROR: %s\n", TR(
+			"The printer is still holding an earlier, unfinished job. Turn the printer off for 10 seconds, turn it on again, then print again.",
+			"Máy in vẫn đang giữ một lệnh in cũ chưa xong. Tắt máy in khoảng 10 giây, bật lại rồi in lại."));
 		exit(1);
 	}
 
 	if (size < sizeof(buf)) {
-		fprintf(stderr, "ERROR: CAPT: ReserveUnit reply did not contain a job ID\n");
+		fprintf(stderr, "DEBUG: CAPT: ReserveUnit reply did not contain a job ID\n");
+		fprintf(stderr, "ERROR: %s\n", CAPT_MSG_NO_RESPONSE);
 		exit(1);
 	}
 	uint16_t id = WORD(buf[2], buf[3]);
@@ -646,7 +652,9 @@ static void lbp3000_oop_recovery(struct printer_state_s *state)
 	const struct capt_status_s *status;
 
 	fprintf(stderr, "DEBUG: CAPT: out-of-paper recovery starting\n");
-	fprintf(stderr, "STATE: +media-empty\nINFO: Load paper and press the printer's button\n");
+	fprintf(stderr, "STATE: +media-empty\nINFO: %s\n", TR(
+		"Out of paper. Load paper, then press the button on the printer.",
+		"Hết giấy. Nạp giấy rồi nhấn nút trên máy in."));
 
 	/* 1. GetInputStatus — triggered by Bas1 & NEED_INPUT_STATUS; byte3=0x80 confirms paper-out */
 	capt_sendrecv(CAPT_GET_INPUT_STATUS, NULL, 0, NULL, 0);
@@ -870,16 +878,43 @@ static bool lbp2900_page_epilogue(struct printer_state_s *state, const struct pa
 		 * in a locked state, then abort.
 		 */
 		if (status->xstat_eng & (CAPT_ENG_JAM | CAPT_ENG_DOOR_OPEN)) {
-			const char *reason = (status->xstat_eng & CAPT_ENG_JAM)
-				? "paper jam" : "door open";
-			fprintf(stderr, "ERROR: CAPT: fatal printer error: %s (Eng=0x%04x) — aborting\n",
-				reason, status->xstat_eng);
+			bool jam = status->xstat_eng & CAPT_ENG_JAM;
+			fprintf(stderr, "DEBUG: CAPT: fatal printer error: %s (Eng=0x%04x) — aborting\n",
+				jam ? "paper jam" : "door open", status->xstat_eng);
+			fprintf(stderr, "ERROR: %s\n", jam
+				? TR("Paper jam. Remove the jammed paper, close the cover, then print again.",
+				     "Kẹt giấy. Gỡ giấy bị kẹt, đóng nắp máy rồi in lại.")
+				: TR("The printer cover is open. Close it, then print again.",
+				     "Nắp máy in đang mở. Đóng nắp rồi in lại."));
 			fprintf(stderr, "STATE: +%s\n",
 				(status->xstat_eng & CAPT_ENG_JAM) ? "media-jam" : "door-open");
 			uint8_t jbuf[2] = { LO(job), HI(job) };
 			capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
 			forget_reservation();
 			exit(1);
+		}
+
+		/*
+		 * Conditions the printer may recover from by itself or after the
+		 * user acts: report them and keep waiting. If they persist, the
+		 * page-acceptance timeout ends the job with a clear error.
+		 */
+		uint16_t attention = status->xstat_eng &
+			(CAPT_ENG_NO_CARTRIDGE | CAPT_ENG_SERVICE_CALL | CAPT_ENG_ILLEGAL_CONN);
+		if (attention != reported_attention) {
+			reported_attention = attention;
+			if (attention) {
+				fprintf(stderr, "DEBUG: CAPT: printer attention flags Eng=0x%04x\n", status->xstat_eng);
+				const char *message = (attention & CAPT_ENG_NO_CARTRIDGE)
+					? TR("No toner cartridge. Insert the cartridge and close the cover.",
+					     "Không có hộp mực. Lắp hộp mực rồi đóng nắp máy.")
+					: (attention & CAPT_ENG_SERVICE_CALL)
+					? TR("The printer reports a hardware fault. Turn it off and on again; if the fault remains, the printer needs servicing.",
+					     "Máy in báo lỗi phần cứng. Tắt rồi bật lại máy in; nếu vẫn lỗi, máy in cần được sửa chữa.")
+					: TR("The printer reports an invalid connection. Connect it directly to the Mac with a USB cable, without a hub.",
+					     "Máy in báo kết nối không hợp lệ. Cắm máy in trực tiếp vào Mac bằng dây USB, không qua hub.");
+				fprintf(stderr, "INFO: %s\n", message);
+			}
 		}
 
 		/* Legacy no-paper flags from extended status */
@@ -910,8 +945,11 @@ static void lbp2900_job_epilogue(struct printer_state_s *state)
 	size_t size = sizeof(release);
 	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, sizeof(jbuf), release, &size);
 	if (linux_job && (size < sizeof(release) || release[0])) {
-		fprintf(stderr, "ERROR: CAPT: ReleaseUnit failed (status 0x%02x, %zu reply bytes)\n",
+		fprintf(stderr, "DEBUG: CAPT: ReleaseUnit failed (status 0x%02x, %zu reply bytes)\n",
 			size ? release[0] : 0, size);
+		fprintf(stderr, "ERROR: %s\n", TR(
+			"The printer did not confirm the end of the job. If pages are missing, print again.",
+			"Máy in không xác nhận đã xong lệnh in. Nếu thiếu trang, hãy in lại."));
 		exit(1);
 	}
 	forget_reservation();
