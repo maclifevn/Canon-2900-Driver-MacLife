@@ -6,19 +6,19 @@ Gói dùng `ValdikSS/captdriver` và backend USB Darwin từ OpenPrinting CUPS. 
 
 ## Tải bộ cài
 
-[**Tải Canon-LBP2900-ML-0.1.3.pkg**](https://github.com/maclifevn/Canon-2900-Driver-MacLife/releases/download/v0.1.3/Canon-LBP2900-ML-0.1.3.pkg)
+[**Tải Canon-LBP2900-ML-0.1.4.pkg**](https://github.com/maclifevn/Canon-2900-Driver-MacLife/releases/download/v0.1.4/Canon-LBP2900-ML-0.1.4.pkg)
 
-Bản phát hành **v0.1.3** dành cho **Mac Apple Silicon chạy macOS 26 hoặc 27**. Bộ cài đã ký Developer ID, được Apple notarize và gắn ticket. Mở file `.pkg` và làm theo Installer. macOS sẽ hỏi quyền quản trị để cài driver.
+Bản phát hành **v0.1.4** dành cho **Mac Apple Silicon chạy macOS 15, 26 hoặc 27**. Mở file `.pkg` và làm theo Installer. macOS sẽ hỏi quyền quản trị để cài driver.
 
-Backend giữ phiên USB giữa các lệnh in và filter kiểm tra xác nhận giải phóng từng lệnh CAPT. Bản thử nghiệm này đã qua kiểm tra in liên tiếp với máy in mô phỏng trên macOS 27.0.1 và đang chờ xác nhận trên LBP2900 thật.
+Backend giữ phiên USB giữa các lệnh in và filter kiểm tra xác nhận giải phóng từng lệnh CAPT. Bộ kiểm thử in liên tiếp với máy in mô phỏng đã chạy trên macOS 15.7.9 và 27.0.1; vẫn chờ xác nhận trên LBP2900 thật, nhất là trên macOS 15.
 
 Xem [hướng dẫn cài và gỡ](docs/INSTALL.md), [các bản phát hành](https://github.com/maclifevn/Canon-2900-Driver-MacLife/releases) và [cộng đồng MacLife và Đồng bọn](https://www.facebook.com/groups/maclife.vn). Release có source tương ứng và `SHA256SUMS` để đối chiếu file tải về.
 
 ## Phạm vi và trạng thái
 
-- Mục tiêu: macOS 26 và 27, Apple Silicon, LBP2900 thường, USB trực tiếp.
-- Deployment target của cả hai binary: macOS 26.0. Không dùng Rosetta.
-- Bộ cài hiện tại không cài được trên macOS 15.x; installer chỉ nhận macOS 26/27 và binary yêu cầu tối thiểu macOS 26.0.
+- Mục tiêu: macOS 15, 26 và 27, Apple Silicon, LBP2900 thường, USB trực tiếp.
+- Deployment target của cả hai binary: macOS 15.0. Không dùng Rosetta.
+- Bản 0.1.4 thêm hỗ trợ macOS 15 (Sequoia); v0.1.3 trở về trước chỉ cài được trên macOS 26/27.
 - Mặc định: A4, đen trắng, 600 dpi.
 - Người dùng xác nhận bản 0.1.0 in thành công ngày 03/10/2026. Bản 0.1.1 giữ nguyên hai binary driver, đổi lời giới thiệu và tên máy in thành **Canon LBP2900**.
 - Bản 0.1.2 thêm liên kết [cộng đồng MacLife và Đồng bọn](https://www.facebook.com/groups/maclife.vn) ở màn hình đầu installer; hai binary driver giữ nguyên.
@@ -31,7 +31,7 @@ Các báo cáo in được của dự án nguồn là cơ sở phát triển, kh
 
 Xem [docs/INSTALL.md](docs/INSTALL.md). Installer cần quyền quản trị; không cần Homebrew hay công cụ build trên máy nhận gói.
 
-Hàng đợi `Canon_LBP2900_OpenCAPT` hiển thị là **Canon LBP2900**. Có thể cài đè v0.1.0 đến v0.1.2 sau khi các lệnh đang in hoàn tất.
+Hàng đợi `Canon_LBP2900_OpenCAPT` hiển thị là **Canon LBP2900**. Có thể cài đè v0.1.0 đến v0.1.3 sau khi các lệnh đang in hoàn tất.
 
 ## Build lại hoàn toàn từ source, không cần mạng
 

@@ -10,7 +10,7 @@ manifest = json.loads((dist / "BUILD-MANIFEST.json").read_text())
 lines = [
     "Canon LBP2900 OpenCAPT " + manifest["version"] + " - EXPERIMENTAL",
     "Built on macOS " + manifest["build_host_macos"] + " (" + manifest["build_host_os_build"] + ").",
-    "ARM64; deployment target macOS 26.0; targets macOS 26 and 27.",
+    "ARM64; deployment target macOS 15.0; targets macOS 15, 26 and 27.",
     "Static package verification: PASSED (payload, PPD, signatures, libraries, min OS, source archive).",
 ]
 package_signature = (dist / "PACKAGE-SIGNATURE.txt").read_text()
@@ -47,12 +47,13 @@ else:
     lines.append("Automated tests: not run.")
 lines += [
     "Package installation on a real host: NOT TESTED.",
+    "Physical printing on macOS 15: NOT TESTED.",
     "Physical printing on macOS 26: NOT TESTED.",
     "Physical printing on macOS 27: NOT TESTED.",
 ]
 (dist / "VALIDATION.txt").write_text("\n".join(lines) + "\n")
 version = manifest["version"]
-names = ["Canon-LBP2900-OpenCAPT-macOS26-27-arm64-" + version + ".pkg",
+names = ["Canon-LBP2900-OpenCAPT-macOS15-27-arm64-" + version + ".pkg",
          "Canon-LBP2900-OpenCAPT-" + version + "-source.tar.gz",
          "BUILD-MANIFEST.json", "uninstall.sh", "INSTALL.md", "VALIDATION.txt", "PACKAGE-SIGNATURE.txt"]
 names += [name for name in ["NOTARIZATION-SUBMISSION.json", "NOTARIZATION.json", "NOTARIZATION-LOG.json", "STAPLER.txt", "GATEKEEPER.txt"] if (dist / name).exists()]

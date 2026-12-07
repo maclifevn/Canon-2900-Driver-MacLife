@@ -15,7 +15,7 @@ root = expanded / "OpenCAPT-component.pkg/Payload"
 support = root / "Library/Application Support/Canon LBP2900 OpenCAPT"
 manifest = json.loads((support / "BUILD-MANIFEST.json").read_text())
 version = (project / "VERSION").read_text().strip()
-assert manifest["version"] == version and manifest["deployment_target"] == "26.0"
+assert manifest["version"] == version and manifest["deployment_target"] == "15.0"
 paths = {
     "canon2900-rastertocapt": "usr/libexec/cups/filter/canon2900-rastertocapt",
     "canon2900usb": "usr/libexec/cups/backend/canon2900usb",
@@ -40,7 +40,7 @@ for name, relative in paths.items():
     assert "/usr/lib/libcups.2.dylib" in dependencies, name
     assert all(p.startswith(("/usr/lib/", "/System/Library/Frameworks/")) for p in dependencies), dependencies
     minimum = subprocess.check_output(["/usr/bin/vtool", "-show-build", str(path)], text=True)
-    assert "minos 26.0" in minimum, minimum
+    assert "minos 15.0" in minimum, minimum
 
 with tarfile.open(support / "Corresponding-Source.tar.gz") as archive:
     members = archive.getmembers()
@@ -84,4 +84,4 @@ assert info.attrib["version"] == version
 for name in ["preinstall", "postinstall"]:
     assert (expanded / "OpenCAPT-component.pkg/Scripts" / name).read_bytes() == (project / "package/scripts" / name).read_bytes()
 assert not any(path.name.startswith("._") for path in expanded.rglob("*"))
-print("Payload verified: ARM64, min macOS 26.0, signatures, system libraries, exact files, scripts and corresponding source.")
+print("Payload verified: ARM64, min macOS 15.0, signatures, system libraries, exact files, scripts and corresponding source.")

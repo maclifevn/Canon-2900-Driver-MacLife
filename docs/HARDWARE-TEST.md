@@ -6,12 +6,13 @@ Ngày 03/10/2026, người dùng xác nhận bản 0.1.0 đã in thành công. B
 
 | Môi trường | Trạng thái |
 |---|---|
-| macOS 27.0 ARM64: build và kiểm tra tự động | Xem `dist/VALIDATION.txt` sau `make release` |
+| macOS 15.7 và 27.0 ARM64: build và kiểm tra tự động | Xem `dist/VALIDATION.txt` sau `make release` |
+| macOS 15 ARM64: cài và in vật lý bản này | Chưa kiểm thử |
 | macOS 26 ARM64: cài và in vật lý bản này | Chưa kiểm thử |
 | macOS 27 ARM64: cài và in vật lý bản này | Chưa kiểm thử |
 | Intel, LBP2900+, kết nối mạng | Ngoài phạm vi bản thử |
 
-Với mỗi phiên bản macOS 26 và 27, ghi model Mac/chip, version/build OS, USB ID của máy in và checksum gói. Thực hiện:
+Với mỗi phiên bản macOS 15, 26 và 27, ghi model Mac/chip, version/build OS, USB ID của máy in và checksum gói. Thực hiện:
 
 1. Cài khi máy in đã cắm; xác nhận queue tồn tại sau Installer và sau khởi động lại.
 2. Cài khi máy in chưa cắm; cắm lại và thử in.

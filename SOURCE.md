@@ -22,7 +22,7 @@ Phần giữ phiên USB và điều chỉnh `ReserveUnit`/`SetJobInfo2` cho LBP2
 - Source: https://github.com/OpenPrinting/cups
 - Commit: `4bd119bbec57885993ab583c79ee5c70be77a7c2`, tag `v2.4.17`.
 - Archive: `third_party/source/cups-4bd119b.tar.gz`; hash trong `sources.lock`.
-- Build target: `backend/usb`, Darwin/IOKit, ARM64, deployment target macOS 26.0.
+- Build target: `backend/usb`, Darwin/IOKit, ARM64, deployment target macOS 15.0.
 - Patch: `patches/cups-backend-name.patch` giới hạn discovery vào Canon LBP2900, dùng scheme `canon2900usb` và chọn USBGenericPrintingClass của Apple. Source trong `backend/` cho phép tiến trình do launchd khởi chạy giữ kết nối IOKit và nhận các kênh CUPS của từng lệnh qua Unix socket cục bộ.
 - Libcups tạm chỉ dùng khi build/link backend và được cấu hình không cần TLS; bản libcups này không được đóng gói. Backend USB cuối dùng libcups của macOS.
 - Backend cuối liên kết `/usr/lib/libcups.2.dylib`, không kèm hoặc thay libcups hệ thống.

@@ -8,8 +8,8 @@ if [ "$(/usr/bin/uname -m)" != arm64 ]; then
     exit 1
 fi
 case "$(/usr/bin/sw_vers -productVersion | /usr/bin/cut -d . -f 1)" in
-    26|27) ;;
-    *) echo "This experimental package targets macOS 26 and 27." >&2; exit 1 ;;
+    15|26|27) ;;
+    *) echo "This experimental package targets macOS 15, 26 and 27." >&2; exit 1 ;;
 esac
 
 if /usr/bin/lpstat -p "$QUEUE" >/dev/null 2>&1; then
