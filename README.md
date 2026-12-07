@@ -70,7 +70,7 @@ Nếu bạn dùng thử, hãy báo kết quả (máy Mac, phiên bản macOS, in
 
 | Bản | Thay đổi chính |
 |---|---|
-| 0.1.7 | Chọn thông báo tiếng Việt hoặc tiếng Anh lúc cài; thông báo dễ hiểu kèm cách xử lý; báo thêm lỗi không có hộp mực, máy cần sửa chữa, kết nối không hợp lệ; tự sửa hoặc xóa máy in macOS tự tạo khi bật máy in; không còn báo lỗi sau khi đã in xong |
+| 0.1.7 | Chọn thông báo tiếng Việt hoặc tiếng Anh lúc cài; thông báo dễ hiểu kèm cách xử lý; báo thêm lỗi không có hộp mực, máy cần sửa chữa, kết nối không hợp lệ; tự sửa hoặc xóa máy in macOS tự tạo khi bật máy in; không còn báo lỗi sau khi đã in xong; đếm trang theo tờ thực sự ra khỏi máy và báo khi thiếu trang |
 | 0.1.6 | Bộ cài nhỏ lại từ 8,5 MB còn khoảng 120 KB; mã nguồn đăng riêng cạnh bộ cài |
 | 0.1.5 | Tự giải phóng lệnh in bị bỏ dở (lỗi ReserveUnit); tự sửa máy in thừa đi qua USB chung |
 | 0.1.4 | Hỗ trợ macOS 15 Sequoia |
@@ -119,7 +119,7 @@ Driver dựa trên [ValdikSS/captdriver](https://github.com/ValdikSS/captdriver)
 - Backend riêng chỉ nhận LBP2900, dùng USB class của Apple và giữ phiên USB qua các lệnh in liên tiếp; ghép các đoạn phản hồi CAPT bị chia nhỏ và bỏ dữ liệu cũ ở đầu lệnh mới.
 - Ghi nhớ lệnh CAPT đang giữ máy in; lệnh sau tự gửi ReleaseUnit cho lệnh bị bỏ dở và thử ReserveUnit lại tối đa ba lần.
 - Dịch vụ `org.opencapt.lbp2900.queuefix` theo dõi cấu hình CUPS và xử lý mọi hàng đợi dùng PPD này nhưng đi qua `usb://` của Apple (do `makequeuesagent` của macOS tạo mỗi khi máy in kết nối, hoặc thêm bằng nút +): xóa nếu đã có hàng đợi `canon2900usb` cho cùng máy in và hàng đợi mới không có lệnh in, ngược lại chuyển sang `canon2900usb` rồi bật lại hàng đợi; filter từ chối chạy qua `usb://`.
-- Luôn cập nhật trạng thái mở rộng và bộ đếm trang; báo `PAGE:` và hết giấy, kẹt giấy, mở nắp qua CUPS.
+- Luôn cập nhật trạng thái mở rộng; báo `PAGE:` theo bộ đếm Printed của máy in (khi tờ giấy in xong), hiện tiến độ "Đã in N/M trang" và báo lỗi nếu máy in xác nhận xong lệnh mà thiếu tờ; báo hết giấy, kẹt giấy, mở nắp qua CUPS.
 - Giới hạn số lần chờ máy in; hết thời gian thì báo lỗi thay vì báo in thành công.
 - Từ chối input rỗng hoặc sai định dạng; chỉ nhận raster đơn sắc 600 dpi.
 - Thông báo cho người dùng bằng tiếng Việt hoặc tiếng Anh (chọn lúc cài, lưu ở `/Library/Application Support/Canon LBP2900 OpenCAPT/language`); chi tiết kỹ thuật nằm ở các dòng DEBUG của log CUPS. Báo thêm trạng thái không có hộp mực, service call và kết nối không hợp lệ.

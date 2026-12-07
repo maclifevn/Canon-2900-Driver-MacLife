@@ -30,6 +30,7 @@
 #include <unistd.h>
 
 static struct capt_status_s status;
+static void track_sheets(uint16_t printed);
 
 static inline char bit(enum capt_flags flag)
 {
@@ -98,6 +99,57 @@ static void decode_status(const uint8_t *s, size_t size)
 			"received=%u aux=0x%02x eng=0x%04x\n", now[0], now[1], now[2], now[3],
 			status.page_received, status.aux, status.xstat_eng);
 	}
+	track_sheets(status.page_completed);
+}
+
+/*
+ * Sheets that left the printer in this job, from the Printed counter.
+ * The counter belongs to the printer's current job: the first read can still
+ * show the previous job's total, and it restarts at 0 when a job starts or
+ * after GoOnline. So count increases only, and take a drop as a restart.
+ */
+static int sheets_seen = -1;
+static unsigned sheets_out;
+static unsigned sheets_total;
+
+static void report_sheets(void)
+{
+	if (sheets_total)
+		fprintf(stderr, "INFO: %s %u/%u%s\n", TR("Pages printed:", "Đã in"),
+			sheets_out < sheets_total ? sheets_out : sheets_total, sheets_total,
+			TR("", " trang"));
+	else
+		fprintf(stderr, "INFO: %s %u\n", TR("Pages printed:", "Số trang đã in:"), sheets_out);
+}
+
+static void track_sheets(uint16_t printed)
+{
+	if (sheets_seen >= 0 && printed > sheets_seen) {
+		while (sheets_seen < printed) {
+			++sheets_seen;
+			++sheets_out;
+			fprintf(stderr, "PAGE: %u 1\n", sheets_out);
+		}
+		report_sheets();
+	}
+	sheets_seen = printed;
+}
+
+void capt_sheets_rebase(void)
+{
+	sheets_seen = 0;
+}
+
+void capt_sheets_expect(unsigned total)
+{
+	sheets_total = total;
+	if (sheets_out)
+		report_sheets();
+}
+
+unsigned capt_sheets_printed(void)
+{
+	return sheets_out;
 }
 
 static void download_status(uint16_t cmd)

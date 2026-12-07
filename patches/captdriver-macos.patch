@@ -324,7 +324,7 @@
 +	"Dữ liệu in bị lỗi. Hãy in lại tài liệu.")
 --- a/src/capt-status.c
 +++ b/src/capt-status.c
-@@ -20,10 +20,12 @@
+@@ -20,14 +20,17 @@
  #include "capt-status.h"
  
  #include "std.h"
@@ -337,7 +337,12 @@
  #include <string.h>
  #include <unistd.h>
  
-@@ -56,19 +58,13 @@
+ static struct capt_status_s status;
++static void track_sheets(uint16_t printed);
+ 
+ static inline char bit(enum capt_flags flag)
+ {
+@@ -56,19 +59,13 @@
  {
  	status.status[0] = WORD(s[0], s[1]);
  
@@ -362,7 +367,7 @@
  	status.aux            = s[CAPT_XSTAT_AUX];    /* byte 9:  Aux auxiliary engine status */
  	status.xstat_cnt      = s[CAPT_XSTAT_CNT];    /* byte 10: Cnt engine flags */
  	status.xstat_pap      = s[CAPT_XSTAT_PAP];    /* byte 11: Pap paper availability */
-@@ -88,11 +84,25 @@
+@@ -88,11 +85,76 @@
  	status.status[5] = WORD(s[30], s[31]);
  
  	status.status[6] = WORD(s[38], s[39]);
@@ -380,8 +385,59 @@
 +			"received=%u aux=0x%02x eng=0x%04x\n", now[0], now[1], now[2], now[3],
 +			status.page_received, status.aux, status.xstat_eng);
 +	}
++	track_sheets(status.page_completed);
  }
  
++/*
++ * Sheets that left the printer in this job, from the Printed counter.
++ * The counter belongs to the printer's current job: the first read can still
++ * show the previous job's total, and it restarts at 0 when a job starts or
++ * after GoOnline. So count increases only, and take a drop as a restart.
++ */
++static int sheets_seen = -1;
++static unsigned sheets_out;
++static unsigned sheets_total;
++
++static void report_sheets(void)
++{
++	if (sheets_total)
++		fprintf(stderr, "INFO: %s %u/%u%s\n", TR("Pages printed:", "Đã in"),
++			sheets_out < sheets_total ? sheets_out : sheets_total, sheets_total,
++			TR("", " trang"));
++	else
++		fprintf(stderr, "INFO: %s %u\n", TR("Pages printed:", "Số trang đã in:"), sheets_out);
++}
++
++static void track_sheets(uint16_t printed)
++{
++	if (sheets_seen >= 0 && printed > sheets_seen) {
++		while (sheets_seen < printed) {
++			++sheets_seen;
++			++sheets_out;
++			fprintf(stderr, "PAGE: %u 1\n", sheets_out);
++		}
++		report_sheets();
++	}
++	sheets_seen = printed;
++}
++
++void capt_sheets_rebase(void)
++{
++	sheets_seen = 0;
++}
++
++void capt_sheets_expect(unsigned total)
++{
++	sheets_total = total;
++	if (sheets_out)
++		report_sheets();
++}
++
++unsigned capt_sheets_printed(void)
++{
++	return sheets_out;
++}
++
  static void download_status(uint16_t cmd)
  {
 -	uint8_t buf[0x10000];
@@ -389,7 +445,7 @@
  	size_t size = sizeof(buf);
  	capt_sendrecv(cmd, NULL, 0, buf, &size);
  	decode_status(buf, size);
-@@ -135,24 +145,39 @@
+@@ -135,24 +197,39 @@
  	return &status;
  }
  
@@ -448,6 +504,18 @@
  #define _FL(s, b) ((s << 16) | (1 << b))
  enum capt_flags
  {
+@@ -209,6 +216,11 @@
+  * ---------------------------------------------------------------------------*/
+ #define CAPT_GO_ONLINE_MAGIC "\xee\xdb\xea\xad"
+ 
++/* Sheets finished in this job (Printed counter); reported as CUPS PAGE lines. */
++void capt_sheets_rebase(void);          /* the printer restarted its counters at 0 */
++void capt_sheets_expect(unsigned total); /* every page is sent: show "N/total" */
++unsigned capt_sheets_printed(void);
++
+ void capt_init_status(void);
+ const struct capt_status_s *capt_get_status(void);
+ const struct capt_status_s *capt_get_xstatus_only(void);
 --- a/src/generic-ops.c
 +++ b/src/generic-ops.c
 @@ -90,6 +90,7 @@
@@ -551,7 +619,7 @@
  }
 --- a/src/printer.h
 +++ b/src/printer.h
-@@ -37,6 +37,7 @@
+@@ -37,12 +37,14 @@
  	unsigned iband;
  	unsigned isend;
  	bool sent_job_cont;        /* SetJobInfo2(flag=2) has been sent once */
@@ -559,6 +627,13 @@
  	uint16_t printer_blk;      /* max IC_VIDEO_DATA chunk size from GetPrinterInfo */
  	uint16_t printer_buf;      /* buffer count from GetPrinterInfo */
  	bool startprint_sent;      /* StartPrint was already sent in streaming mode */
+ 	uint8_t paper_sz;          /* paper size byte (for SetLEDStatus NoPaper payload) */
+ 	int pages_printed_before_error; /* pages successfully printed before out-of-paper */
+ 	unsigned printer_page_offset; /* ipage bias after OOP recovery (printer counters reset to 0) */
++	bool end_confirmed;        /* the printer acknowledged the end of the job */
+ };
+ 
+ struct printer_ops_s {
 --- a/src/prn_lbp2900.c
 +++ b/src/prn_lbp2900.c
 @@ -22,6 +22,7 @@
@@ -769,9 +844,10 @@
  	uint8_t pageparms[] = {
  		/* idx  0- 7 */
 -		0x00, 0x00, 0x30, 0x2A, sz, 0x00, 0x00, 0x00,
-+	0x00, 0x00, 0x30, 0x2A, sz, linux_mode, 0x00, 0x00,
- 		/* idx  8-15: TonerDensity, PaperType, ResFlag=0x11, Fixed_04, Fixed_00 */
+-		/* idx  8-15: TonerDensity, PaperType, ResFlag=0x11, Fixed_04, Fixed_00 */
 -		td, 0x1C, 0x1C, 0x1C, paper_type, dims->media_adapt, 0x04, 0x00,
++	0x00, 0x00, 0x30, 0x2A, sz, linux_mode, 0x00, 0x00,
++		/* idx  8-15: TonerDensity, PaperType, ResFlag=0x11, Fixed_04, Fixed_00 */
 +	td, other_td, other_td, other_td, paper_type, dims->media_adapt, 0x04, 0x00,
  		/* idx 16-23: Fixed_01, Fixed_01b, SuperSmooth=0x02, TonerSave, Unk21=0x00, 0x00, MarginW LE */
 -		0x01, 0x01, 0x02, save, 0x00, 0x00,
@@ -858,7 +934,15 @@
  			send_job_start(CAPT_JOBFLAG_CONT);
  			state->sent_job_cont = true;
  		}
-@@ -757,64 +877,103 @@
+@@ -733,6 +853,7 @@
+ 				 */
+ 				state->pages_printed_before_error = (int)status->page_completed;
+ 				lbp3000_oop_recovery(state);
++				capt_sheets_rebase();
+ 				/*
+ 				 * After recovery the printer's Start/Printing/Printed counters
+ 				 * have been reset to 0 by GoOnline.  Record the offset so that
+@@ -757,64 +878,104 @@
  		 * in a locked state, then abort.
  		 */
  		if (status->xstat_eng & (CAPT_ENG_JAM | CAPT_ENG_DOOR_OPEN)) {
@@ -929,10 +1013,9 @@
 -	/* SetJobInfo2(flag=3): send immediately after last page's IC_BLACK_END.
 -	 * Spec §9, §11, §14 Rule 14: do NOT wait for Printed==totalPages first.
 -	 * GetExtendedStatus first to confirm final state, then send flag=3. */
--	capt_get_xstatus_only();
--	send_job_start(CAPT_JOBFLAG_END);
 +	/* End and release the CAPT job while the USB session stays open. */
-+	capt_get_xstatus_only();
+ 	capt_get_xstatus_only();
+-	send_job_start(CAPT_JOBFLAG_END);
 +	if (linux_job)
 +		send_job_heartbeat(state);
 +	send_job_start(linux_job ? CAPT_JOBFLAG_END_LIN : CAPT_JOBFLAG_END);
@@ -997,10 +1080,11 @@
 +			break;
 +		capt_poll_wait(&delivery_attempts, "final paper delivery");
 +	}
++	state->end_confirmed = true;
  }
  
  static void lbp2900_page_setup(struct printer_state_s *state,
-@@ -840,6 +999,7 @@
+@@ -840,6 +1001,7 @@
  	capt_sendrecv(CAPT_SET_LED_STATUS, lbp2900_gpio_init, ARRAY_SIZE(lbp2900_gpio_init), NULL, 0);
  	send_job_start(CAPT_JOBFLAG_ABORT);
  	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
@@ -1008,7 +1092,7 @@
  }
  
  static void lbp3010_cancel_cleanup(struct printer_state_s *state)
-@@ -850,6 +1010,7 @@
+@@ -850,6 +1012,7 @@
  	capt_sendrecv(CAPT_SET_LED_STATUS, lbp3010_gpio_init, ARRAY_SIZE(lbp3010_gpio_init), NULL, 0);
  	send_job_start(CAPT_JOBFLAG_ABORT);
  	capt_sendrecv(CAPT_RELEASE_UNIT, jbuf, 2, NULL, 0);
@@ -1016,7 +1100,7 @@
  }
  
  static void lbp2900_wait_user(struct printer_state_s *state)
-@@ -914,8 +1075,10 @@
+@@ -914,8 +1077,10 @@
  		.gpio_blink = lbp2900_gpio_blink,
  		.gpio_blink_size = ARRAY_SIZE(lbp2900_gpio_blink)
  	},
@@ -1031,15 +1115,16 @@
  
 --- a/src/rastertocapt.c
 +++ b/src/rastertocapt.c
-@@ -18,6 +18,7 @@
+@@ -18,14 +18,18 @@
   */
  
  #include "std.h"
 +#include "capt-i18n.h"
  #include "printer.h"
++#include "capt-status.h"
  #include "paper.h"
  
-@@ -25,7 +26,9 @@
+ #include <errno.h>
  #include <fcntl.h>
  #include <signal.h>
  #include <stdio.h>
@@ -1049,7 +1134,7 @@
  
  #include <cups/raster.h>
  
-@@ -135,11 +138,11 @@
+@@ -135,11 +139,11 @@
  	}
  
  	if (header->cupsBytesPerLine > dims->line_size)
@@ -1063,7 +1148,7 @@
  				header->cupsHeight, dims->num_lines);
  
  	linebuf = calloc(1, header->cupsBytesPerLine);
-@@ -165,7 +168,8 @@
+@@ -165,7 +169,8 @@
  			if (iline + start < header->cupsHeight) {
  				if (cupsRasterReadPixels(raster, linebuf, header->cupsBytesPerLine)
  								!= header->cupsBytesPerLine) {
@@ -1073,10 +1158,12 @@
  					exit(1);
  				}
  			} else {
-@@ -227,6 +231,18 @@
- 		if (band->size == 0)
- 			continue;
+@@ -225,7 +230,19 @@
  
+ 	for (band = page->bands; band; band = band->next, ++state->iband) {
+ 		if (band->size == 0)
++			continue;
++
 +		/* A noisy raster can compress to more than the printer's chunk
 +		 * limit. Send that band through the existing streaming code rather
 +		 * than copying past the end of the grouping buffer. */
@@ -1086,13 +1173,12 @@
 +			state->ops->send_band(state, band->data, band->size);
 +			p = groupbuf;
 +			group_size = 0;
-+			continue;
+ 			continue;
 +		}
-+
+ 
  		/* If adding this band would exceed chunk_max, send the current group first. */
  		if (group_size > 0 && group_size + band->size > chunk_max) {
- 			state->ops->send_band(state, groupbuf, group_size);
-@@ -272,19 +288,29 @@
+@@ -272,19 +289,29 @@
  	exit(1);
  }
  
@@ -1131,7 +1217,7 @@
  
  	fprintf(stderr, "DEBUG: CAPT: rastertocapt is rendering\n");
  
-@@ -296,7 +322,27 @@
+@@ -296,6 +323,26 @@
  
  			if (! cupsRasterReadHeader2(raster, &header))
  				break; /* no more pages */
@@ -1143,7 +1229,7 @@
 +					"Lệnh in dùng thiết lập mà máy in không hỗ trợ. Chọn máy in Canon LBP2900 rồi in lại."));
 +				exit(1);
 +			}
- 
++
 +			/* Reject empty/invalid input before opening the USB print path. */
 +			if (!state) {
 +				ops = printer_detect();
@@ -1155,20 +1241,41 @@
 +				state->ipage = 0;
 +				fprintf(stderr, "STATE: -media-empty\nSTATE: -media-jam\nSTATE: -door-open\n");
 +			}
-+
+ 
  			cached_page = calloc(1, sizeof(struct cached_page_s));
  			if (! cached_page)
- 				abort();
-@@ -352,6 +398,7 @@
+@@ -351,6 +398,8 @@
+ 			}
  		}
  
++		/* PAGE lines follow the printer's Printed counter (capt-status.c),
++		 * when each sheet is out, not when the printer accepts the page. */
  		page_printed = true;
-+		fprintf(stderr, "PAGE: %u 1\n", state->ipage);
  
  		if (page_printed) {
- 			while (cached_page->bands) {
-@@ -371,11 +418,17 @@
+@@ -366,16 +415,38 @@
+ 
+ 	if (in_job) {
+ 		fprintf(stderr, "DEBUG: CAPT: rastertocapt: end job\n");
++		capt_sheets_expect(state->ipage);
++		state->end_confirmed = false;
+ 		if (ops->job_epilogue)
+ 			ops->job_epilogue(state);
  		in_job = false;
++
++		unsigned printed = capt_sheets_printed();
++		fprintf(stderr, "DEBUG: CAPT: %u of %u pages counted as printed%s\n", printed,
++			state->ipage, state->end_confirmed ? "" : " (end of job not confirmed)");
++		if (state->end_confirmed && printed < state->ipage) {
++			fprintf(stderr, "ERROR: %s %u/%u %s. %s\n", TR("Only printed", "Chỉ in được"),
++				printed, state->ipage, TR("pages", "trang"), TR(
++				"Check the paper in the printer, then print the missing pages again.",
++				"Kiểm tra giấy trong máy in rồi in lại các trang còn thiếu."));
++			cupsRasterClose(raster);
++			raster = NULL;
++			free_state();
++			exit(1);
++		}
  	}
  
 -	if (! state->ipage)
@@ -1187,7 +1294,7 @@
  }
  
  
-@@ -407,20 +460,35 @@
+@@ -407,20 +478,35 @@
  		return 1;
  	}
  

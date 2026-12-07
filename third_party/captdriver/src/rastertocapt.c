@@ -20,6 +20,7 @@
 #include "std.h"
 #include "capt-i18n.h"
 #include "printer.h"
+#include "capt-status.h"
 #include "paper.h"
 
 #include <errno.h>
@@ -397,8 +398,9 @@ static bool do_print(int fd)
 			}
 		}
 
+		/* PAGE lines follow the printer's Printed counter (capt-status.c),
+		 * when each sheet is out, not when the printer accepts the page. */
 		page_printed = true;
-		fprintf(stderr, "PAGE: %u 1\n", state->ipage);
 
 		if (page_printed) {
 			while (cached_page->bands) {
@@ -413,9 +415,25 @@ static bool do_print(int fd)
 
 	if (in_job) {
 		fprintf(stderr, "DEBUG: CAPT: rastertocapt: end job\n");
+		capt_sheets_expect(state->ipage);
+		state->end_confirmed = false;
 		if (ops->job_epilogue)
 			ops->job_epilogue(state);
 		in_job = false;
+
+		unsigned printed = capt_sheets_printed();
+		fprintf(stderr, "DEBUG: CAPT: %u of %u pages counted as printed%s\n", printed,
+			state->ipage, state->end_confirmed ? "" : " (end of job not confirmed)");
+		if (state->end_confirmed && printed < state->ipage) {
+			fprintf(stderr, "ERROR: %s %u/%u %s. %s\n", TR("Only printed", "Chỉ in được"),
+				printed, state->ipage, TR("pages", "trang"), TR(
+				"Check the paper in the printer, then print the missing pages again.",
+				"Kiểm tra giấy trong máy in rồi in lại các trang còn thiếu."));
+			cupsRasterClose(raster);
+			raster = NULL;
+			free_state();
+			exit(1);
+		}
 	}
 
 	bool success = state && state->ipage > 0;

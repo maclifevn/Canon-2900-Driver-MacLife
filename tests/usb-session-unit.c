@@ -9,6 +9,9 @@ static int listener;
 static unsigned jobs;
 static bool reserved, offline, heartbeat, ended;
 static uint16_t page, printing, previous, before_previous;
+/* Printed counter: a sheet comes out one status read after the printer
+ * accepts its page. In job 9 the last sheet never comes out. */
+static uint16_t completed;
 /* A reservation left by an earlier job that never sent ReleaseUnit. */
 static uint16_t stale;
 static bool stale_hidden;
@@ -81,7 +84,9 @@ static void mock_command(uint16_t cmd, const uint8_t *body)
 		data[CAPT_XSTAT_START_LO] = LO(page);
 		data[CAPT_XSTAT_PRINTING_LO] = LO(printing);
 		data[CAPT_XSTAT_SHIPPED_LO] = LO(printing);
-		data[CAPT_XSTAT_PRINTED_LO] = LO(printing);
+		data[CAPT_XSTAT_PRINTED_LO] = LO(completed);
+		if (completed < printing && !(jobs == 9 && completed + 1 == printing))
+			++completed;
 		break;
 	case CAPT_RESERVE_UNIT:
 		assert(!reserved && previous == CAPT_GET_EXTENDED_STATUS &&
@@ -118,7 +123,7 @@ static void mock_command(uint16_t cmd, const uint8_t *body)
 		break;
 	case CAPT_GO_ONLINE:
 		offline = false;
-		page = printing = 0;
+		page = printing = completed = 0;
 		break;
 	case CAPT_MULTI_COMMAND:
 		assert(reserved);

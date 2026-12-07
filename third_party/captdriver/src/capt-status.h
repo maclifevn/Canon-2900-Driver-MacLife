@@ -216,6 +216,11 @@ static inline bool FLAG(const struct capt_status_s *status, enum capt_flags flag
  * ---------------------------------------------------------------------------*/
 #define CAPT_GO_ONLINE_MAGIC "\xee\xdb\xea\xad"
 
+/* Sheets finished in this job (Printed counter); reported as CUPS PAGE lines. */
+void capt_sheets_rebase(void);          /* the printer restarted its counters at 0 */
+void capt_sheets_expect(unsigned total); /* every page is sent: show "N/total" */
+unsigned capt_sheets_printed(void);
+
 void capt_init_status(void);
 const struct capt_status_s *capt_get_status(void);
 const struct capt_status_s *capt_get_xstatus_only(void);

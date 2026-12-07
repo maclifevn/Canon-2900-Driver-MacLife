@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory(prefix="capt-test-", dir="/tmp") as temp, socke
     daemon = subprocess.Popen([out / "usb-session-unit", "serve", str(listener.fileno())],
                               pass_fds=(listener.fileno(),), env=env)
     try:
-        for index in range(1, 9):
+        for index in range(1, 10):
             if index == 5:
                 unit_file.write_text("85\n")  # stale job 0x55 left by an interrupted run
             read_fd, write_fd = os.pipe()
@@ -158,8 +158,16 @@ with tempfile.TemporaryDirectory(prefix="capt-test-", dir="/tmp") as temp, socke
                     backend_code = backend_process.wait(timeout=5)
                     backend_log.seek(0)
                     backend_output = backend_log.read()
-                    assert filter_process.returncode == backend_code == 0, (filter_log, backend_output)
-                    assert b"PAGE: 1 1\n" in filter_log and b"PAGE: 2 1\n" in filter_log
+                    expected = 1 if index == 9 else 0  # job 9: one sheet never comes out
+                    assert filter_process.returncode == expected and backend_code == 0, (filter_log, backend_output)
+                    assert b"PAGE: 1 1\n" in filter_log
+                    assert filter_log.count(b"PAGE: ") <= 2, filter_log
+                    if index not in (7, 9):
+                        assert b"PAGE: 2 1\n" in filter_log and b"INFO: Pages printed: 2/2\n" in filter_log, (index, filter_log.decode(errors="replace")[-4000:])
+                        assert b"2 of 2 pages counted as printed\n" in filter_log
+                    if index == 9:
+                        assert b"PAGE: 2 1\n" not in filter_log
+                        assert b"ERROR: Only printed 1/2 pages." in filter_log, filter_log
                     assert f"Mock USB job {index}\n".encode() in backend_output
                     if index == 2:
                         assert b"discarded 3 stale USB reply bytes" in filter_log
@@ -171,6 +179,8 @@ with tempfile.TemporaryDirectory(prefix="capt-test-", dir="/tmp") as temp, socke
                         assert b"ReserveUnit error flag" not in filter_log
                     if index == 7:
                         assert b"ReleaseUnit reply not received" in filter_log
+                        assert b"(end of job not confirmed)" in filter_log
+                        assert b"ERROR:" not in filter_log
                         assert unit_file.read_text().strip() == "7", "unanswered job must stay remembered"
                     else:
                         assert not unit_file.exists(), "reservation not cleared after ReleaseUnit"
@@ -190,9 +200,10 @@ with tempfile.TemporaryDirectory(prefix="capt-test-", dir="/tmp") as temp, socke
         daemon.wait(timeout=5)
         env.pop("TMPDIR")
         env.pop("CAPT_RELEASE_WAIT")
-log("USB session relay: eight consecutive two-page jobs passed with fragmented, BCD and stale replies")
+log("USB session relay: nine consecutive two-page jobs passed with fragmented, BCD and stale replies")
 log("ReserveUnit recovery: stale reservations named by the printer or remembered by the host are released")
 log("ReleaseUnit: a printed job whose end is never acknowledged completes, and the next job releases it")
+log("Page count: PAGE lines follow sheets leaving the printer; a job that delivers fewer sheets than pages fails")
 
 # Queue repair. Fake CUPS tools record calls. A queue macOS added on usb:// is
 # deleted when a canon2900usb queue for the same printer exists and it holds no

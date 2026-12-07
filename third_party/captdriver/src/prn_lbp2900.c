@@ -853,6 +853,7 @@ static bool lbp2900_page_epilogue(struct printer_state_s *state, const struct pa
 				 */
 				state->pages_printed_before_error = (int)status->page_completed;
 				lbp3000_oop_recovery(state);
+				capt_sheets_rebase();
 				/*
 				 * After recovery the printer's Start/Printing/Printed counters
 				 * have been reset to 0 by GoOnline.  Record the offset so that
@@ -974,6 +975,7 @@ static void lbp2900_job_epilogue(struct printer_state_s *state)
 			break;
 		capt_poll_wait(&delivery_attempts, "final paper delivery");
 	}
+	state->end_confirmed = true;
 }
 
 static void lbp2900_page_setup(struct printer_state_s *state,
