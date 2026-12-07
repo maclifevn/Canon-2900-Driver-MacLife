@@ -362,7 +362,25 @@
  	status.aux            = s[CAPT_XSTAT_AUX];    /* byte 9:  Aux auxiliary engine status */
  	status.xstat_cnt      = s[CAPT_XSTAT_CNT];    /* byte 10: Cnt engine flags */
  	status.xstat_pap      = s[CAPT_XSTAT_PAP];    /* byte 11: Pap paper availability */
-@@ -92,7 +88,7 @@
+@@ -88,11 +84,25 @@
+ 	status.status[5] = WORD(s[30], s[31]);
+ 
+ 	status.status[6] = WORD(s[38], s[39]);
++
++	/* Log the page counters and paper-delivery flag whenever they change, to
++	 * learn when each sheet leaves the printer (CUPS timestamps each line). */
++	static uint16_t logged[4] = { 0xffff, 0xffff, 0xffff, 0xffff };
++	static int logged_aux = -1;
++	uint16_t now[4] = { status.page_decoding, status.page_printing,
++		status.page_out, status.page_completed };
++	if (memcmp(now, logged, sizeof(now)) || logged_aux != status.aux) {
++		memcpy(logged, now, sizeof(now));
++		logged_aux = status.aux;
++		fprintf(stderr, "DEBUG: CAPT: counters start=%u printing=%u shipped=%u printed=%u "
++			"received=%u aux=0x%02x eng=0x%04x\n", now[0], now[1], now[2], now[3],
++			status.page_received, status.aux, status.xstat_eng);
++	}
+ }
  
  static void download_status(uint16_t cmd)
  {
@@ -371,7 +389,7 @@
  	size_t size = sizeof(buf);
  	capt_sendrecv(cmd, NULL, 0, buf, &size);
  	decode_status(buf, size);
-@@ -135,24 +131,39 @@
+@@ -135,24 +145,39 @@
  	return &status;
  }
  

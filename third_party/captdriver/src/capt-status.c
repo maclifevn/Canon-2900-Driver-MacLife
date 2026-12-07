@@ -84,6 +84,20 @@ static void decode_status(const uint8_t *s, size_t size)
 	status.status[5] = WORD(s[30], s[31]);
 
 	status.status[6] = WORD(s[38], s[39]);
+
+	/* Log the page counters and paper-delivery flag whenever they change, to
+	 * learn when each sheet leaves the printer (CUPS timestamps each line). */
+	static uint16_t logged[4] = { 0xffff, 0xffff, 0xffff, 0xffff };
+	static int logged_aux = -1;
+	uint16_t now[4] = { status.page_decoding, status.page_printing,
+		status.page_out, status.page_completed };
+	if (memcmp(now, logged, sizeof(now)) || logged_aux != status.aux) {
+		memcpy(logged, now, sizeof(now));
+		logged_aux = status.aux;
+		fprintf(stderr, "DEBUG: CAPT: counters start=%u printing=%u shipped=%u printed=%u "
+			"received=%u aux=0x%02x eng=0x%04x\n", now[0], now[1], now[2], now[3],
+			status.page_received, status.aux, status.xstat_eng);
+	}
 }
 
 static void download_status(uint16_t cmd)

@@ -41,9 +41,29 @@ if [ -n "$USB_URI" ]; then
     DEVICE_URI="$USB_URI"
 fi
 
-/usr/sbin/lpadmin -p "$QUEUE" -E -v "$DEVICE_URI" -P "$PPD" \
-    -D "Canon LBP2900" -o PageSize=A4 -o Resolution=600dpi \
-    -o printer-is-shared=false -o printer-error-policy=stop-printer
+# Reuse a printer the user already has on canon2900usb (for example one macOS
+# added and fix-queues.sh converted) instead of adding a second one.
+EXISTING=""
+if [ -z "$OLD_URI" ]; then
+    for ppd_file in /private/etc/cups/ppd/*.ppd; do
+        [ -f "$ppd_file" ] || continue
+        /usr/bin/grep -q '^\*% OpenCAPT-Package: org.opencapt.lbp2900.macos$' "$ppd_file" || continue
+        other="$(/usr/bin/basename "$ppd_file" .ppd)"
+        case "$(LANG=C /usr/bin/lpstat -v "$other" 2>/dev/null | /usr/bin/awk -F': ' 'NR == 1 {print $2}')" in
+            canon2900usb://*) EXISTING="$other"; break ;;
+        esac
+    done
+fi
+if [ -n "$EXISTING" ]; then
+    # Refresh its PPD so it gets this version's options; keep its name and URI.
+    echo "Using existing printer $EXISTING"
+    /usr/sbin/lpadmin -p "$EXISTING" -P "$PPD"
+    QUEUE="$EXISTING"
+else
+    /usr/sbin/lpadmin -p "$QUEUE" -E -v "$DEVICE_URI" -P "$PPD" \
+        -D "Canon LBP2900" -o PageSize=A4 -o Resolution=600dpi \
+        -o printer-is-shared=false -o printer-error-policy=stop-printer
+fi
 /usr/sbin/cupsenable "$QUEUE"
 /usr/sbin/cupsaccept "$QUEUE"
 /usr/bin/lpstat -p "$QUEUE"
