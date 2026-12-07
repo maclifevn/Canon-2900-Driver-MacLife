@@ -60,7 +60,7 @@ Lệnh này chỉ gỡ máy in và file của driver này, không đụng tới 
 
 ## Tình trạng thử nghiệm
 
-- Đã in thử trên LBP2900 thật: v0.1.0 (03/10/2026) và v0.1.5 trên macOS 15.7 (07/12/2026).
+- Đã in thử trên LBP2900 thật: v0.1.0 (03/10/2026), v0.1.5 và v0.1.7 trên macOS 15.7 (07/12/2026). Với v0.1.7 đã thử in nhiều trang, chọn thông báo tiếng Việt, tự xóa máy in trùng và tự hoàn tất lệnh in khi máy in trả lời chậm.
 - Các bản đều qua kiểm thử tự động với máy in mô phỏng, gồm in nhiều lệnh liên tiếp và phục hồi khi máy in bị giữ bởi lệnh cũ.
 - Chưa thử: Mac Intel, LBP2900+, in qua mạng, nhiều LBP2900 cùng lúc. Việc tiếp tục lệnh in sau khi hết giấy còn cần thử thêm trên máy thật.
 
@@ -105,7 +105,7 @@ Bộ cài và mã nguồn tương ứng được tạo trong `dist/`. Bản tự
 | Filter CAPT | `/usr/libexec/cups/filter/canon2900-rastertocapt` |
 | Backend USB riêng | `/usr/libexec/cups/backend/canon2900usb` |
 | Dịch vụ giữ phiên USB | `/Library/LaunchDaemons/org.opencapt.lbp2900.usb.plist` |
-| Dịch vụ tự sửa hoặc xóa máy in macOS tự tạo khi bật máy in; không còn báo lỗi sau khi đã in xong | `/Library/LaunchDaemons/org.opencapt.lbp2900.queuefix.plist` |
+| Dịch vụ tự sửa hoặc xóa máy in macOS tự tạo | `/Library/LaunchDaemons/org.opencapt.lbp2900.queuefix.plist` |
 | PPD | `/Library/Printers/PPDs/Contents/Resources/Canon-LBP2900-OpenCAPT.ppd` |
 | Hướng dẫn, giấy phép, công cụ gỡ | `/Library/Application Support/Canon LBP2900 OpenCAPT/` |
 | Log cài đặt | `/var/tmp/canon2900-opencapt-install.log` |
