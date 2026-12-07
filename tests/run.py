@@ -194,8 +194,9 @@ log("USB session relay: eight consecutive two-page jobs passed with fragmented, 
 log("ReserveUnit recovery: stale reservations named by the printer or remembered by the host are released")
 log("ReleaseUnit: a printed job whose end is never acknowledged completes, and the next job releases it")
 
-# Queue repair: only queues with this package's PPD on usb://Canon/LBP2900 move
-# to canon2900usb (keeping the serial) and are resumed. Fake CUPS tools record calls.
+# Queue repair. Fake CUPS tools record calls. A queue macOS added on usb:// is
+# deleted when a canon2900usb queue for the same printer exists and it holds no
+# job; otherwise it moves to canon2900usb (keeping the serial) and resumes.
 with tempfile.TemporaryDirectory(prefix="capt-queuefix-", dir="/tmp") as temp:
     temp = pathlib.Path(temp)
     ppd_dir = temp / "ppd"
@@ -204,16 +205,23 @@ with tempfile.TemporaryDirectory(prefix="capt-queuefix-", dir="/tmp") as temp:
     queues = {
         "Added_With_Plus": (marker, "usb://Canon/LBP2900?serial=0000A2N7LEOb"),
         "Already_Fine": (marker, "canon2900usb://Canon/LBP2900?serial=0000A2N7LEOb"),
+        "Busy_Duplicate": (marker, "usb://Canon/LBP2900?serial=0000A2N7LEOb"),
+        "New_Printer": (marker, "usb://Canon/LBP2900?serial=NEW"),
         "Other_Driver": ("*NickName: \"Other\"\n", "usb://Canon/LBP2900?serial=1"),
         "Wrong_Model": (marker, "usb://Brother/HL-L2320D"),
     }
     uris = temp / "uris"
     uris.write_text("".join(f"{name} {uri}\n" for name, (_, uri) in queues.items()))
+    jobs = temp / "jobs"
+    jobs.write_text("Busy_Duplicate-42 abc 1024 Mon Dec  7 23:10:20 2026\n")
     for name, (ppd, _) in queues.items():
         (ppd_dir / (name + ".ppd")).write_text("*PPD-Adobe: \"4.3\"\n" + ppd)
     calls = temp / "calls"
     fake_lpstat = temp / "lpstat"
-    fake_lpstat.write_text(f"#!/bin/sh\n/usr/bin/awk -v q=\"$2\" '$1 == q {{print \"device for \" q \": \" $2}}' {uris}\n")
+    fake_lpstat.write_text(
+        "#!/bin/sh\n"
+        f"if [ \"$1\" = -o ]; then /usr/bin/grep \"^$2-\" {jobs}; exit 0; fi\n"
+        f"/usr/bin/awk -v q=\"$2\" '$1 == q {{print \"device for \" q \": \" $2}}' {uris}\n")
     fake_record = temp / "record"
     fake_record.write_text(f"#!/bin/sh\necho \"$(basename \"$0\") $*\" >> {calls}\n")
     for tool in [fake_lpstat, fake_record]:
@@ -225,11 +233,14 @@ with tempfile.TemporaryDirectory(prefix="capt-queuefix-", dir="/tmp") as temp:
         CANON2900_LPADMIN=str(temp / "lpadmin"), CANON2900_CUPSENABLE=str(temp / "cupsenable"),
         CANON2900_LOG=str(temp / "log")))
     assert calls.read_text().splitlines() == [
-        "lpadmin -p Added_With_Plus -v canon2900usb://Canon/LBP2900?serial=0000A2N7LEOb",
-        "cupsenable Added_With_Plus",
+        "lpadmin -x Added_With_Plus",
+        "lpadmin -p Busy_Duplicate -v canon2900usb://Canon/LBP2900?serial=0000A2N7LEOb",
+        "cupsenable Busy_Duplicate",
+        "lpadmin -p New_Printer -v canon2900usb://Canon/LBP2900?serial=NEW",
+        "cupsenable New_Printer",
     ], calls.read_text()
-    assert "switched to canon2900usb://Canon/LBP2900?serial=0000A2N7LEOb" in (temp / "log").read_text()
-log("Queue repair: a printer added with + on usb:// moves to canon2900usb and resumes; others untouched")
+    assert "Removed duplicate queue Added_With_Plus" in (temp / "log").read_text()
+log("Queue repair: duplicates macOS adds on reconnect are removed; new or busy usb:// queues move to canon2900usb")
 
 log("Physical printing: NOT TESTED. No package was installed and no printer job was sent.")
 (out / "RESULTS.txt").write_text("\n".join(logs) + "\n")

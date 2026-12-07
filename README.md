@@ -42,7 +42,7 @@ Trong hộp thoại in, chọn máy in **Canon LBP2900**. Mặc định là kh�
 
 Thông báo lỗi hiện trong cửa sổ hàng đợi in (Print Center) kèm cách xử lý, bằng ngôn ngữ bạn chọn lúc cài. Các lỗi driver nhận biết được: hết giấy, kẹt giấy, mở nắp, không có hộp mực, máy cần sửa chữa, kết nối USB không hợp lệ, mất kết nối và máy in không phản hồi.
 
-**Thêm máy in bằng nút + trong Printers & Scanners.** macOS sẽ tạo máy in đi qua đường USB chung của Apple, driver không chạy ổn định qua đường đó. Từ v0.1.7, driver tự chuyển máy in vừa thêm sang đường USB riêng trong vài giây, rồi tự in tiếp lệnh đang chờ. Nếu lệnh in đầu tiên báo lỗi "đường USB chung của Apple", đợi vài giây rồi bấm nút thử lại (↻) trong cửa sổ hàng đợi in.
+**macOS tự tạo thêm máy in "Canon LBP2900" khi bật máy in hoặc khi thêm bằng nút +.** Mỗi lần máy in được bật hoặc cắm USB, macOS tự tạo một máy in đi qua đường USB chung của Apple, đường mà driver không chạy ổn định. Từ v0.1.7, driver xử lý việc này trong vài giây: nếu đã có máy in Canon LBP2900 dùng đúng đường USB riêng thì xóa bản trùng; nếu chưa có thì chuyển máy in mới sang đường USB riêng và tự in tiếp lệnh đang chờ.
 
 **Lỗi `CAPT: ReserveUnit failed`.** Máy in vẫn đang giữ một lệnh in cũ bị bỏ dở. Từ v0.1.5, driver tự giải phóng lệnh cũ. Nếu lỗi vẫn hiện, xóa lệnh in đang dừng, tắt máy in khoảng 10 giây, bật lại rồi in lại.
 
@@ -70,7 +70,7 @@ Nếu bạn dùng thử, hãy báo kết quả (máy Mac, phiên bản macOS, in
 
 | Bản | Thay đổi chính |
 |---|---|
-| 0.1.7 | Chọn thông báo tiếng Việt hoặc tiếng Anh lúc cài; thông báo dễ hiểu kèm cách xử lý; báo thêm lỗi không có hộp mực, máy cần sửa chữa, kết nối không hợp lệ; tự sửa máy in thêm bằng nút +; không còn báo lỗi sau khi đã in xong |
+| 0.1.7 | Chọn thông báo tiếng Việt hoặc tiếng Anh lúc cài; thông báo dễ hiểu kèm cách xử lý; báo thêm lỗi không có hộp mực, máy cần sửa chữa, kết nối không hợp lệ; tự sửa hoặc xóa máy in macOS tự tạo khi bật máy in; không còn báo lỗi sau khi đã in xong |
 | 0.1.6 | Bộ cài nhỏ lại từ 8,5 MB còn khoảng 120 KB; mã nguồn đăng riêng cạnh bộ cài |
 | 0.1.5 | Tự giải phóng lệnh in bị bỏ dở (lỗi ReserveUnit); tự sửa máy in thừa đi qua USB chung |
 | 0.1.4 | Hỗ trợ macOS 15 Sequoia |
@@ -105,7 +105,7 @@ Bộ cài và mã nguồn tương ứng được tạo trong `dist/`. Bản tự
 | Filter CAPT | `/usr/libexec/cups/filter/canon2900-rastertocapt` |
 | Backend USB riêng | `/usr/libexec/cups/backend/canon2900usb` |
 | Dịch vụ giữ phiên USB | `/Library/LaunchDaemons/org.opencapt.lbp2900.usb.plist` |
-| Dịch vụ tự sửa máy in thêm bằng nút +; không còn báo lỗi sau khi đã in xong | `/Library/LaunchDaemons/org.opencapt.lbp2900.queuefix.plist` |
+| Dịch vụ tự sửa hoặc xóa máy in macOS tự tạo khi bật máy in; không còn báo lỗi sau khi đã in xong | `/Library/LaunchDaemons/org.opencapt.lbp2900.queuefix.plist` |
 | PPD | `/Library/Printers/PPDs/Contents/Resources/Canon-LBP2900-OpenCAPT.ppd` |
 | Hướng dẫn, giấy phép, công cụ gỡ | `/Library/Application Support/Canon LBP2900 OpenCAPT/` |
 | Log cài đặt | `/var/tmp/canon2900-opencapt-install.log` |
@@ -118,7 +118,7 @@ Driver dựa trên [ValdikSS/captdriver](https://github.com/ValdikSS/captdriver)
 
 - Backend riêng chỉ nhận LBP2900, dùng USB class của Apple và giữ phiên USB qua các lệnh in liên tiếp; ghép các đoạn phản hồi CAPT bị chia nhỏ và bỏ dữ liệu cũ ở đầu lệnh mới.
 - Ghi nhớ lệnh CAPT đang giữ máy in; lệnh sau tự gửi ReleaseUnit cho lệnh bị bỏ dở và thử ReserveUnit lại tối đa ba lần.
-- Dịch vụ `org.opencapt.lbp2900.queuefix` theo dõi cấu hình CUPS và chuyển mọi hàng đợi dùng PPD này nhưng đi qua `usb://` của Apple (ví dụ máy in thêm bằng nút +) sang `canon2900usb`, rồi bật lại hàng đợi; filter từ chối chạy qua `usb://`.
+- Dịch vụ `org.opencapt.lbp2900.queuefix` theo dõi cấu hình CUPS và xử lý mọi hàng đợi dùng PPD này nhưng đi qua `usb://` của Apple (do `makequeuesagent` của macOS tạo mỗi khi máy in kết nối, hoặc thêm bằng nút +): xóa nếu đã có hàng đợi `canon2900usb` cho cùng máy in và hàng đợi mới không có lệnh in, ngược lại chuyển sang `canon2900usb` rồi bật lại hàng đợi; filter từ chối chạy qua `usb://`.
 - Luôn cập nhật trạng thái mở rộng và bộ đếm trang; báo `PAGE:` và hết giấy, kẹt giấy, mở nắp qua CUPS.
 - Giới hạn số lần chờ máy in; hết thời gian thì báo lỗi thay vì báo in thành công.
 - Từ chối input rỗng hoặc sai định dạng; chỉ nhận raster đơn sắc 600 dpi.
