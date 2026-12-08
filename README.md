@@ -6,7 +6,7 @@ Driver cho máy in **Canon LBP2900** cắm USB trực tiếp vào **Mac Apple Si
 
 ## Tải về
 
-[**⬇ Tải Canon-LBP2900-ML-0.1.8.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.8/Canon-LBP2900-ML-0.1.8.pkg) (khoảng 120 KB)
+[**⬇ Tải Canon-LBP2900-ML-0.1.9.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.9/Canon-LBP2900-ML-0.1.9.pkg) (khoảng 120 KB)
 
 | Yêu cầu | |
 |---|---|
@@ -19,7 +19,7 @@ Các bản cũ và file `SHA256SUMS` để đối chiếu nằm ở trang [Relea
 ## Cài đặt
 
 1. Cắm USB, bật máy in và nạp giấy A4.
-2. Mở file `Canon-LBP2900-ML-0.1.8.pkg` vừa tải.
+2. Mở file `Canon-LBP2900-ML-0.1.9.pkg` vừa tải.
 3. Bộ cài **chưa ký Developer ID**, nên lần đầu macOS sẽ chặn. Bấm **Xong**, vào **System Settings → Privacy & Security**, kéo xuống và bấm **Open Anyway** (Vẫn mở) cạnh tên bộ cài.
 4. Ở bước **Kiểu cài đặt** (Installation Type), chọn ngôn ngữ cho thông báo của máy in: giữ dấu chọn **Thông báo bằng tiếng Việt**, hoặc bỏ dấu chọn để dùng tiếng Anh.
 5. Làm theo Installer và nhập mật khẩu Mac khi được hỏi.
@@ -31,14 +31,16 @@ Muốn đổi ngôn ngữ hoặc bật, tắt AirPrint sau này, chỉ cần ch�
 Có thể cài bằng Terminal thay cho bước 2–5 (không bị chặn bởi Gatekeeper; thông báo mặc định bằng tiếng Việt):
 
 ```sh
-sudo /usr/sbin/installer -pkg ~/Downloads/Canon-LBP2900-ML-0.1.8.pkg -target /
+sudo /usr/sbin/installer -pkg ~/Downloads/Canon-LBP2900-ML-0.1.9.pkg -target /
 ```
 
 Có thể cài đè lên mọi bản cũ (v0.1.0 trở đi) sau khi các lệnh đang in đã xong.
 
 ## In
 
-Trong hộp thoại in, chọn máy in **Canon LBP2900**. Mặc định là khổ A4, đen trắng, 600 dpi. Nếu muốn dùng làm máy in mặc định, vào System Settings → Printers & Scanners → **Default printer** và chọn Canon LBP2900.
+Trong hộp thoại in, chọn máy in **Canon LBP2900**. Mặc định là khổ A4, đen trắng, 600 dpi.
+
+**Khổ giấy:** máy in không tự nhận ra khổ giấy trong khay; nó in theo khổ bạn chọn khi in. Bỏ vào khay đúng khổ giấy đã chọn (A4, A5, Letter…) và chỉnh thanh gạt cho vừa. Muốn thu nhỏ tài liệu trên giấy A4 thì giữ khổ A4 và giảm Tỷ lệ (Scale) hoặc in nhiều trang trên một tờ; đừng chọn A5 khi trong khay là giấy A4, vì trang A5 sẽ chỉ chiếm một phần tờ giấy. Nếu muốn dùng làm máy in mặc định, vào System Settings → Printers & Scanners → **Default printer** và chọn Canon LBP2900.
 
 ## In từ iPhone, iPad
 
@@ -81,6 +83,7 @@ Nếu bạn dùng thử, hãy báo kết quả (máy Mac, phiên bản macOS, in
 
 | Bản | Thay đổi chính |
 |---|---|
+| 0.1.9 | Báo đúng khổ giấy đã chọn (A5, Letter, Legal…) cho máy in; trước đây luôn báo A4 |
 | 0.1.8 | In từ iPhone, iPad qua AirPrint (lựa chọn khi cài) |
 | 0.1.7 | Chọn thông báo tiếng Việt hoặc tiếng Anh lúc cài; thông báo dễ hiểu kèm cách xử lý; báo thêm lỗi không có hộp mực, máy cần sửa chữa, kết nối không hợp lệ; tự sửa hoặc xóa máy in macOS tự tạo khi bật máy in; không còn báo lỗi sau khi đã in xong; đếm trang theo tờ thực sự ra khỏi máy và báo khi thiếu trang |
 | 0.1.6 | Bộ cài nhỏ lại từ 8,5 MB còn khoảng 120 KB; mã nguồn đăng riêng cạnh bộ cài |
@@ -137,6 +140,7 @@ Driver dựa trên [ValdikSS/captdriver](https://github.com/ValdikSS/captdriver)
 - Từ chối input rỗng hoặc sai định dạng; chỉ nhận raster đơn sắc 600 dpi.
 - Thông báo cho người dùng bằng tiếng Việt hoặc tiếng Anh (chọn lúc cài, lưu ở `/Library/Application Support/Canon LBP2900 OpenCAPT/language`); chi tiết kỹ thuật nằm ở các dòng DEBUG của log CUPS. Báo thêm trạng thái không có hộp mực, service call và kết nối không hợp lệ.
 - Dịch vụ `org.opencapt.lbp2900.airprint` (chạy khi có file `airprint-enabled`) đăng ký máy in đang chia sẻ với Bonjour dưới dạng `_ipp._tcp,_universal` kèm khóa `URF`, trỏ về CUPS của Mac; macOS không tự làm việc này cho máy in không dùng driver AirPrint.
+- Báo khổ giấy cho máy in theo kích thước trang (upstream lấy nhầm MediaType nên luôn báo A4).
 - Tránh tràn bộ đệm khi một band nén lớn hơn giới hạn của máy in.
 
 Toàn bộ khác biệt với upstream nằm trong [patches/](patches). Xem thêm [SOURCE.md](SOURCE.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) và [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md).
