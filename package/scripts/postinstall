@@ -11,6 +11,8 @@ SERVICE=org.opencapt.lbp2900.usb
 SERVICE_PLIST="/Library/LaunchDaemons/$SERVICE.plist"
 QUEUEFIX=org.opencapt.lbp2900.queuefix
 QUEUEFIX_PLIST="/Library/LaunchDaemons/$QUEUEFIX.plist"
+AIRPRINT=org.opencapt.lbp2900.airprint
+AIRPRINT_PLIST="/Library/LaunchDaemons/$AIRPRINT.plist"
 SUPPORT="/Library/Application Support/Canon LBP2900 OpenCAPT"
 DEVICE_URI=canon2900usb://Canon/LBP2900
 OLD_URI="$(/usr/bin/lpstat -v "$QUEUE" 2>/dev/null | /usr/bin/awk -F': ' 'NR == 1 {print $2}')"
@@ -19,10 +21,11 @@ case "$OLD_URI" in
 esac
 
 /usr/sbin/chown root:wheel /usr/libexec/cups/filter/canon2900-rastertocapt "$BACKEND" "$PPD" \
-    "$SERVICE_PLIST" "$QUEUEFIX_PLIST" "$SUPPORT/fix-queues.sh"
+    "$SERVICE_PLIST" "$QUEUEFIX_PLIST" "$AIRPRINT_PLIST" "$SUPPORT/fix-queues.sh" \
+    "$SUPPORT/airprint.sh"
 /bin/chmod 0555 /usr/libexec/cups/filter/canon2900-rastertocapt "$BACKEND"
-/bin/chmod 0644 "$PPD" "$SERVICE_PLIST" "$QUEUEFIX_PLIST"
-/bin/chmod 0755 "$SUPPORT/fix-queues.sh"
+/bin/chmod 0644 "$PPD" "$SERVICE_PLIST" "$QUEUEFIX_PLIST" "$AIRPRINT_PLIST"
+/bin/chmod 0755 "$SUPPORT/fix-queues.sh" "$SUPPORT/airprint.sh"
 
 if /bin/launchctl print "system/$SERVICE" >/dev/null 2>&1; then
     /bin/launchctl bootout "system/$SERVICE"
@@ -77,6 +80,13 @@ if /bin/launchctl print "system/$QUEUEFIX" >/dev/null 2>&1; then
     /bin/launchctl bootout "system/$QUEUEFIX"
 fi
 /bin/launchctl bootstrap system "$QUEUEFIX_PLIST"
+
+# Advertises the printer to iPhone and iPad only while airprint-enabled
+# exists; the AirPrint component of this installer creates or removes it.
+if /bin/launchctl print "system/$AIRPRINT" >/dev/null 2>&1; then
+    /bin/launchctl bootout "system/$AIRPRINT"
+fi
+/bin/launchctl bootstrap system "$AIRPRINT_PLIST"
 
 # Avoid restarting CUPS immediately after lpadmin: the queue may not have been
 # persisted yet. Do not change the default printer or queues of other drivers.

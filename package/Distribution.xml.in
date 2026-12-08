@@ -12,6 +12,8 @@
         <line choice="driver"/>
         <line choice="lang_vi"/>
         <line choice="lang_en"/>
+        <line choice="airprint"/>
+        <line choice="airprint_off"/>
     </choices-outline>
     <choice id="driver" visible="false"><pkg-ref id="org.opencapt.lbp2900.macos"/></choice>
     <!-- One checkbox chooses the message language: checked = Vietnamese,
@@ -24,7 +26,20 @@
     <choice id="lang_en" visible="false" selected="!choices.lang_vi.selected">
         <pkg-ref id="org.opencapt.lbp2900.language.en"/>
     </choice>
+    <!-- AirPrint: checked = share the printer with iPhone and iPad. It starts
+         checked when AirPrint is already on, so reinstalling keeps it. -->
+    <choice id="airprint"
+        start_selected="system.files.fileExistsAtPath('/Library/Application Support/Canon LBP2900 OpenCAPT/airprint-enabled')"
+        title="In từ iPhone, iPad (AirPrint)"
+        description="Chia sẻ máy in trong mạng để iPhone và iPad cùng Wi-Fi in được, khi máy Mac đang bật. Bật Printer Sharing của macOS; mọi thiết bị trong mạng đều in được vào máy in này. — Share the printer so iPhone and iPad on the same Wi-Fi can print while the Mac is awake. Turns on macOS Printer Sharing; any device on the network can print to it.">
+        <pkg-ref id="org.opencapt.lbp2900.airprint.on"/>
+    </choice>
+    <choice id="airprint_off" visible="false" selected="!choices.airprint.selected">
+        <pkg-ref id="org.opencapt.lbp2900.airprint.off"/>
+    </choice>
     <pkg-ref id="org.opencapt.lbp2900.macos" version="@VERSION@">OpenCAPT-component.pkg</pkg-ref>
     <pkg-ref id="org.opencapt.lbp2900.language.vi" version="@VERSION@">Language-vi.pkg</pkg-ref>
     <pkg-ref id="org.opencapt.lbp2900.language.en" version="@VERSION@">Language-en.pkg</pkg-ref>
+    <pkg-ref id="org.opencapt.lbp2900.airprint.on" version="@VERSION@">AirPrint-on.pkg</pkg-ref>
+    <pkg-ref id="org.opencapt.lbp2900.airprint.off" version="@VERSION@">AirPrint-off.pkg</pkg-ref>
 </installer-gui-script>

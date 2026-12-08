@@ -52,15 +52,17 @@ with tarfile.open(dist / ("Canon-LBP2900-OpenCAPT-" + version + "-source.tar.gz"
         assert any(name.endswith(suffix) for name in names), suffix
 
 allowed_files = set(paths.values())
-for service_name in ["org.opencapt.lbp2900.usb.plist", "org.opencapt.lbp2900.queuefix.plist"]:
+for service_name in ["org.opencapt.lbp2900.usb.plist", "org.opencapt.lbp2900.queuefix.plist",
+                     "org.opencapt.lbp2900.airprint.plist"]:
     service = root / "Library/LaunchDaemons" / service_name
     assert service.read_bytes() == (project / "package" / service_name).read_bytes()
     subprocess.run(["/usr/bin/plutil", "-lint", str(service)], check=True)
     allowed_files.add(str(service.relative_to(root)))
-assert (support / "fix-queues.sh").read_bytes() == (project / "package/fix-queues.sh").read_bytes()
+for script in ["fix-queues.sh", "airprint.sh"]:
+    assert (support / script).read_bytes() == (project / "package" / script).read_bytes(), script
 allowed_files.update("Library/Application Support/Canon LBP2900 OpenCAPT/" + name for name in [
     "BUILD-MANIFEST.json", "LICENSE-GPL-3.0.txt", "CUPS-LICENSE.txt", "CUPS-NOTICE.txt",
-    "README.md", "SOURCE.md", "THIRD_PARTY_NOTICES.md", "INSTALL.md", "uninstall.sh", "fix-queues.sh",
+    "README.md", "SOURCE.md", "THIRD_PARTY_NOTICES.md", "INSTALL.md", "uninstall.sh", "fix-queues.sh", "airprint.sh",
 ])
 actual_files = {str(path.relative_to(root)) for path in root.rglob("*") if path.is_file() or path.is_symlink()}
 assert actual_files == allowed_files, actual_files.symmetric_difference(allowed_files)
@@ -75,7 +77,7 @@ for line in bom_lines:
     expected_mode = 0o644
     if relative in [paths["canon2900-rastertocapt"], paths["canon2900usb"]]:
         expected_mode = 0o555
-    elif relative.endswith(("/uninstall.sh", "/fix-queues.sh")):
+    elif relative.endswith(("/uninstall.sh", "/fix-queues.sh", "/airprint.sh")):
         expected_mode = 0o755
     assert int(mode, 8) == stat.S_IFREG | expected_mode, f"BOM mode: {line}"
     bom_files.add(relative)
@@ -93,8 +95,17 @@ for lang in ["vi", "en"]:
     assert info.attrib["version"] == version
     assert not (component / "Payload").exists(), "language components carry no files"
     assert (component / "Scripts/postinstall").read_text() == template.replace("@LANG@", lang)
+template = (project / "package/airprint/postinstall.in").read_text()
+for state in ["on", "off"]:
+    component = expanded / ("AirPrint-" + state + ".pkg")
+    info = ET.parse(component / "PackageInfo").getroot()
+    assert info.attrib["identifier"] == "org.opencapt.lbp2900.airprint." + state
+    assert info.attrib["version"] == version
+    assert not (component / "Payload").exists(), "AirPrint components carry no files"
+    assert (component / "Scripts/postinstall").read_text() == template.replace("@STATE@", state)
 distribution = (expanded / "Distribution").read_text()
-for needle in ['choice id="lang_vi" start_selected="true"', 'selected="!choices.lang_vi.selected"',
+for needle in ['selected="!choices.airprint.selected"', "AirPrint-on.pkg", "AirPrint-off.pkg",
+               'choice id="lang_vi" start_selected="true"', 'selected="!choices.lang_vi.selected"',
                "Language-vi.pkg", "Language-en.pkg"]:
     assert needle in distribution, needle
 assert not any(path.name.startswith("._") for path in expanded.rglob("*"))

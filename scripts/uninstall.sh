@@ -13,11 +13,14 @@ if ! /usr/sbin/pkgutil --pkg-info "$PKG_ID" >/dev/null 2>&1; then
     exit 1
 fi
 
-# Stop repairing queues before removing them.
+# Stop repairing and advertising queues before removing them.
 QUEUEFIX=org.opencapt.lbp2900.queuefix
-if /bin/launchctl print "system/$QUEUEFIX" >/dev/null 2>&1; then
-    /bin/launchctl bootout "system/$QUEUEFIX"
-fi
+AIRPRINT=org.opencapt.lbp2900.airprint
+for job in "$QUEUEFIX" "$AIRPRINT"; do
+    if /bin/launchctl print "system/$job" >/dev/null 2>&1; then
+        /bin/launchctl bootout "system/$job"
+    fi
+done
 
 # Printers added with "+" in Printers & Scanners also use this driver's PPD;
 # without the driver they cannot print, so remove them too.
@@ -47,10 +50,11 @@ fi
     /usr/libexec/cups/backend/canon2900usb \
     "/Library/LaunchDaemons/$SERVICE.plist" \
     "/Library/LaunchDaemons/$QUEUEFIX.plist" \
+    "/Library/LaunchDaemons/$AIRPRINT.plist" \
     /Library/Printers/PPDs/Contents/Resources/Canon-LBP2900-OpenCAPT.ppd
 /bin/rm -rf "/Library/Application Support/Canon LBP2900 OpenCAPT"
 /usr/sbin/pkgutil --forget "$PKG_ID" >/dev/null
-for lang in vi en; do
-    /usr/sbin/pkgutil --forget "org.opencapt.lbp2900.language.$lang" >/dev/null 2>&1 || true
+for component in language.vi language.en airprint.on airprint.off; do
+    /usr/sbin/pkgutil --forget "org.opencapt.lbp2900.$component" >/dev/null 2>&1 || true
 done
 echo "Canon LBP2900 OpenCAPT removed."

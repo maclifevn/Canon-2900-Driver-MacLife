@@ -36,7 +36,9 @@ cp -X "$ARTIFACTS/canon2900usb" "$PAYLOAD/usr/libexec/cups/backend/"
 cp -X "$ARTIFACTS/Canon-LBP2900-OpenCAPT.ppd" "$PAYLOAD/Library/Printers/PPDs/Contents/Resources/"
 cp -X "$PROJECT_DIR/package/org.opencapt.lbp2900.usb.plist" "$PAYLOAD/Library/LaunchDaemons/"
 cp -X "$PROJECT_DIR/package/org.opencapt.lbp2900.queuefix.plist" "$PAYLOAD/Library/LaunchDaemons/"
+cp -X "$PROJECT_DIR/package/org.opencapt.lbp2900.airprint.plist" "$PAYLOAD/Library/LaunchDaemons/"
 cp -X "$PROJECT_DIR/package/fix-queues.sh" "$SUPPORT/fix-queues.sh"
+cp -X "$PROJECT_DIR/package/airprint.sh" "$SUPPORT/airprint.sh"
 cp -X "$ARTIFACTS/BUILD-MANIFEST.json" "$SUPPORT/"
 # The corresponding source (8 MB, mostly CUPS) is published beside the .pkg,
 # not inside it; SOURCE.md in the payload says where.
@@ -52,8 +54,9 @@ cp -X "$PROJECT_DIR/LICENSE" "$RESOURCES/license.txt"
 chmod -R u+w "$PAYLOAD" "$RESOURCES" "$SCRIPT_DIR"
 chmod 0555 "$PAYLOAD/usr/libexec/cups/filter/canon2900-rastertocapt" "$PAYLOAD/usr/libexec/cups/backend/canon2900usb"
 chmod 0644 "$PAYLOAD/Library/LaunchDaemons/org.opencapt.lbp2900.usb.plist" \
-    "$PAYLOAD/Library/LaunchDaemons/org.opencapt.lbp2900.queuefix.plist"
-chmod 0755 "$SUPPORT/uninstall.sh" "$SUPPORT/fix-queues.sh" "$SCRIPT_DIR/preinstall" "$SCRIPT_DIR/postinstall"
+    "$PAYLOAD/Library/LaunchDaemons/org.opencapt.lbp2900.queuefix.plist" \
+    "$PAYLOAD/Library/LaunchDaemons/org.opencapt.lbp2900.airprint.plist"
+chmod 0755 "$SUPPORT/uninstall.sh" "$SUPPORT/fix-queues.sh" "$SUPPORT/airprint.sh" "$SCRIPT_DIR/preinstall" "$SCRIPT_DIR/postinstall"
 sed "s/@VERSION@/$VERSION/g" "$PROJECT_DIR/package/Distribution.xml.in" > "$STAGE/Distribution.xml"
 
 # Apple packaging helpers can refuse output on an external workspace volume.
@@ -79,6 +82,17 @@ for lang in vi en; do
     pkgbuild --nopayload --scripts "$LANG_SCRIPTS" \
         --identifier "org.opencapt.lbp2900.language.$lang" --version "$VERSION" \
         "$TASK_PACKAGE/Language-$lang.pkg"
+done
+# AirPrint on or off, also payload-free (one checkbox in the installer).
+for state in on off; do
+    AIRPRINT_SCRIPTS="$STAGE/airprint-$state"
+    rm -rf "$AIRPRINT_SCRIPTS"
+    mkdir -p "$AIRPRINT_SCRIPTS"
+    sed "s/@STATE@/$state/g" "$PROJECT_DIR/package/airprint/postinstall.in" > "$AIRPRINT_SCRIPTS/postinstall"
+    chmod 0755 "$AIRPRINT_SCRIPTS/postinstall"
+    pkgbuild --nopayload --scripts "$AIRPRINT_SCRIPTS" \
+        --identifier "org.opencapt.lbp2900.airprint.$state" --version "$VERSION" \
+        "$TASK_PACKAGE/AirPrint-$state.pkg"
 done
 if [ -n "${DEVELOPER_ID_INSTALLER:-}" ]; then
     productbuild --distribution "$STAGE/Distribution.xml" --resources "$RESOURCES" \

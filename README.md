@@ -6,7 +6,7 @@ Driver cho máy in **Canon LBP2900** cắm USB trực tiếp vào **Mac Apple Si
 
 ## Tải về
 
-[**⬇ Tải Canon-LBP2900-ML-0.1.7.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.7/Canon-LBP2900-ML-0.1.7.pkg) (khoảng 120 KB)
+[**⬇ Tải Canon-LBP2900-ML-0.1.8.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.8/Canon-LBP2900-ML-0.1.8.pkg) (khoảng 120 KB)
 
 | Yêu cầu | |
 |---|---|
@@ -19,17 +19,19 @@ Các bản cũ và file `SHA256SUMS` để đối chiếu nằm ở trang [Relea
 ## Cài đặt
 
 1. Cắm USB, bật máy in và nạp giấy A4.
-2. Mở file `Canon-LBP2900-ML-0.1.7.pkg` vừa tải.
+2. Mở file `Canon-LBP2900-ML-0.1.8.pkg` vừa tải.
 3. Bộ cài **chưa ký Developer ID**, nên lần đầu macOS sẽ chặn. Bấm **Xong**, vào **System Settings → Privacy & Security**, kéo xuống và bấm **Open Anyway** (Vẫn mở) cạnh tên bộ cài.
 4. Ở bước **Kiểu cài đặt** (Installation Type), chọn ngôn ngữ cho thông báo của máy in: giữ dấu chọn **Thông báo bằng tiếng Việt**, hoặc bỏ dấu chọn để dùng tiếng Anh.
 5. Làm theo Installer và nhập mật khẩu Mac khi được hỏi.
 
-Muốn đổi ngôn ngữ sau này, chỉ cần chạy lại bộ cài và chọn lại.
+   Cũng ở bước này, đánh dấu **In từ iPhone, iPad (AirPrint)** nếu muốn in từ điện thoại (xem mục [In từ iPhone, iPad](#in-từ-iphone-ipad)).
+
+Muốn đổi ngôn ngữ hoặc bật, tắt AirPrint sau này, chỉ cần chạy lại bộ cài và chọn lại.
 
 Có thể cài bằng Terminal thay cho bước 2–5 (không bị chặn bởi Gatekeeper; thông báo mặc định bằng tiếng Việt):
 
 ```sh
-sudo /usr/sbin/installer -pkg ~/Downloads/Canon-LBP2900-ML-0.1.7.pkg -target /
+sudo /usr/sbin/installer -pkg ~/Downloads/Canon-LBP2900-ML-0.1.8.pkg -target /
 ```
 
 Có thể cài đè lên mọi bản cũ (v0.1.0 trở đi) sau khi các lệnh đang in đã xong.
@@ -37,6 +39,15 @@ Có thể cài đè lên mọi bản cũ (v0.1.0 trở đi) sau khi các lệnh 
 ## In
 
 Trong hộp thoại in, chọn máy in **Canon LBP2900**. Mặc định là khổ A4, đen trắng, 600 dpi. Nếu muốn dùng làm máy in mặc định, vào System Settings → Printers & Scanners → **Default printer** và chọn Canon LBP2900.
+
+## In từ iPhone, iPad
+
+Từ v0.1.8, iPhone và iPad in được qua AirPrint, thông qua máy Mac đang cắm máy in. Đánh dấu **In từ iPhone, iPad (AirPrint)** ở bước Kiểu cài đặt. Trên iPhone: Chia sẻ → **In** → chọn **Canon LBP2900 AirPrint**.
+
+- Máy Mac phải đang bật và không ngủ; iPhone và Mac dùng cùng mạng Wi-Fi.
+- Lựa chọn này bật **Printer Sharing** của macOS và cho mọi thiết bị trong mạng in vào máy in Canon LBP2900. Ở mạng công cộng nên tắt.
+- macOS không tự quảng bá máy in dùng driver riêng cho iPhone. Driver chạy một dịch vụ nhỏ quảng bá máy in kiểu AirPrint (giống cách của Printopia); lệnh in từ iPhone vẫn đi qua hàng đợi in của Mac như bình thường.
+- Nếu iPhone tìm thấy máy in nhưng báo lỗi khi in, kiểm tra System Settings → General → Sharing → Printer Sharing: danh sách người dùng của Canon LBP2900 phải là **Everyone** (Mọi người). Chạy lại bộ cài với AirPrint được đánh dấu cũng đặt lại như vậy.
 
 ## Xử lý lỗi thường gặp
 
@@ -60,7 +71,7 @@ Lệnh này chỉ gỡ máy in và file của driver này, không đụng tới 
 
 ## Tình trạng thử nghiệm
 
-- Đã in thử trên LBP2900 thật: v0.1.0 (03/10/2026), v0.1.5 và v0.1.7 trên macOS 15.7 (07/12/2026). Với v0.1.7 đã thử in nhiều trang, chọn thông báo tiếng Việt, tự xóa máy in trùng và tự hoàn tất lệnh in khi máy in trả lời chậm.
+- Đã in thử trên LBP2900 thật: v0.1.0 (03/10/2026), v0.1.5 và v0.1.7 trên macOS 15.7 (07/12/2026). Với v0.1.7 đã thử in nhiều trang, chọn thông báo tiếng Việt, tự xóa máy in trùng và tự hoàn tất lệnh in khi máy in trả lời chậm. In từ iPhone qua AirPrint đã thử thành công (08/12/2026) bằng cách quảng bá thủ công giống dịch vụ của v0.1.8.
 - Các bản đều qua kiểm thử tự động với máy in mô phỏng, gồm in nhiều lệnh liên tiếp và phục hồi khi máy in bị giữ bởi lệnh cũ.
 - Chưa thử: Mac Intel, LBP2900+, in qua mạng, nhiều LBP2900 cùng lúc. Việc tiếp tục lệnh in sau khi hết giấy còn cần thử thêm trên máy thật.
 
@@ -70,6 +81,7 @@ Nếu bạn dùng thử, hãy báo kết quả (máy Mac, phiên bản macOS, in
 
 | Bản | Thay đổi chính |
 |---|---|
+| 0.1.8 | In từ iPhone, iPad qua AirPrint (lựa chọn khi cài) |
 | 0.1.7 | Chọn thông báo tiếng Việt hoặc tiếng Anh lúc cài; thông báo dễ hiểu kèm cách xử lý; báo thêm lỗi không có hộp mực, máy cần sửa chữa, kết nối không hợp lệ; tự sửa hoặc xóa máy in macOS tự tạo khi bật máy in; không còn báo lỗi sau khi đã in xong; đếm trang theo tờ thực sự ra khỏi máy và báo khi thiếu trang |
 | 0.1.6 | Bộ cài nhỏ lại từ 8,5 MB còn khoảng 120 KB; mã nguồn đăng riêng cạnh bộ cài |
 | 0.1.5 | Tự giải phóng lệnh in bị bỏ dở (lỗi ReserveUnit); tự sửa máy in thừa đi qua USB chung |
@@ -105,7 +117,8 @@ Bộ cài và mã nguồn tương ứng được tạo trong `dist/`. Bản tự
 | Filter CAPT | `/usr/libexec/cups/filter/canon2900-rastertocapt` |
 | Backend USB riêng | `/usr/libexec/cups/backend/canon2900usb` |
 | Dịch vụ giữ phiên USB | `/Library/LaunchDaemons/org.opencapt.lbp2900.usb.plist` |
-| Dịch vụ tự sửa hoặc xóa máy in macOS tự tạo | `/Library/LaunchDaemons/org.opencapt.lbp2900.queuefix.plist` |
+| Dịch vụ tự sửa hoặc xóa máy in macOS tự tạo |
+| Dịch vụ quảng bá AirPrint (chỉ chạy khi bật lựa chọn AirPrint) | `/Library/LaunchDaemons/org.opencapt.lbp2900.airprint.plist` | `/Library/LaunchDaemons/org.opencapt.lbp2900.queuefix.plist` |
 | PPD | `/Library/Printers/PPDs/Contents/Resources/Canon-LBP2900-OpenCAPT.ppd` |
 | Hướng dẫn, giấy phép, công cụ gỡ | `/Library/Application Support/Canon LBP2900 OpenCAPT/` |
 | Log cài đặt | `/var/tmp/canon2900-opencapt-install.log` |
@@ -123,6 +136,7 @@ Driver dựa trên [ValdikSS/captdriver](https://github.com/ValdikSS/captdriver)
 - Giới hạn số lần chờ máy in; hết thời gian thì báo lỗi thay vì báo in thành công.
 - Từ chối input rỗng hoặc sai định dạng; chỉ nhận raster đơn sắc 600 dpi.
 - Thông báo cho người dùng bằng tiếng Việt hoặc tiếng Anh (chọn lúc cài, lưu ở `/Library/Application Support/Canon LBP2900 OpenCAPT/language`); chi tiết kỹ thuật nằm ở các dòng DEBUG của log CUPS. Báo thêm trạng thái không có hộp mực, service call và kết nối không hợp lệ.
+- Dịch vụ `org.opencapt.lbp2900.airprint` (chạy khi có file `airprint-enabled`) đăng ký máy in đang chia sẻ với Bonjour dưới dạng `_ipp._tcp,_universal` kèm khóa `URF`, trỏ về CUPS của Mac; macOS không tự làm việc này cho máy in không dùng driver AirPrint.
 - Tránh tràn bộ đệm khi một band nén lớn hơn giới hạn của máy in.
 
 Toàn bộ khác biệt với upstream nằm trong [patches/](patches). Xem thêm [SOURCE.md](SOURCE.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) và [docs/HARDWARE-TEST.md](docs/HARDWARE-TEST.md).

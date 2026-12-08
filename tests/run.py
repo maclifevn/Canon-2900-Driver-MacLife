@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 root = pathlib.Path(__file__).resolve().parent.parent
 out = root / "build/tests"
@@ -252,6 +253,51 @@ with tempfile.TemporaryDirectory(prefix="capt-queuefix-", dir="/tmp") as temp:
     ], calls.read_text()
     assert "Removed duplicate queue Added_With_Plus" in (temp / "log").read_text()
 log("Queue repair: duplicates macOS adds on reconnect are removed; new or busy usb:// queues move to canon2900usb")
+
+# AirPrint advertisement. Fake CUPS tools and dns-sd: nothing is advertised
+# while sharing is off; once the queue is shared, dns-sd registers it with the
+# AirPrint subtype and keys, and it is withdrawn when sharing stops.
+with tempfile.TemporaryDirectory(prefix="capt-airprint-", dir="/tmp") as temp:
+    temp = pathlib.Path(temp)
+    ppd_dir = temp / "ppd"
+    ppd_dir.mkdir()
+    marker = "*% OpenCAPT-Package: org.opencapt.lbp2900.macos\n"
+    (ppd_dir / "Apple_USB.ppd").write_text(marker)       # still on Apple's usb://
+    (ppd_dir / "Canon_LBP2900_OpenCAPT.ppd").write_text(marker)
+    (ppd_dir / "Other.ppd").write_text("*NickName: \"Other\"\n")
+    shared = temp / "shared"            # exists while CUPS sharing is on
+    tools = {
+        "lpstat": "case $2 in Apple_USB) echo \"device for $2: usb://Canon/LBP2900\";; "
+                  "*) echo \"device for $2: canon2900usb://Canon/LBP2900?serial=1\";; esac",
+        "lpoptions": f"[ -e {shared} ] && echo 'copies=1 printer-is-shared=true' || echo 'printer-is-shared=false'",
+        "cupsctl": f"[ -e {shared} ] && echo _share_printers=1 || echo _share_printers=0",
+        "ipptool": "echo '        printer-uuid (uri) = urn:uuid:1234-abcd'",
+        "dns-sd": f"echo \"$@\" >> {temp / 'adverts'}; trap 'echo withdrawn >> {temp / 'adverts'}; exit 0' TERM; "
+                  "while :; do sleep 0.1; done",
+    }
+    for name, body in tools.items():
+        (temp / name).write_text("#!/bin/sh\n" + body + "\n")
+        (temp / name).chmod(0o755)
+    airprint_env = dict(env, CANON2900_PPD_DIR=str(ppd_dir), CANON2900_AIRPRINT_INTERVAL="0.2",
+        **{"CANON2900_" + name.upper().replace("-", ""): str(temp / name) for name in tools})
+    script = ["/bin/sh", str(root / "package/airprint.sh")]
+    subprocess.run(script, check=True, timeout=10, env=airprint_env)
+    assert not (temp / "adverts").exists(), "advertised while sharing was off"
+    shared.touch()
+    process = subprocess.Popen(script, env=airprint_env)
+    deadline = time.monotonic() + 5
+    while not (temp / "adverts").exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    advert = (temp / "adverts").read_text()
+    for needle in ["-R Canon LBP2900 AirPrint _ipp._tcp,_universal local 631",
+                   "rp=printers/Canon_LBP2900_OpenCAPT", "URF=W8,SRGB24,CP1,RS600,DM1",
+                   "pdl=application/pdf,image/urf,image/jpeg", "UUID=1234-abcd"]:
+        assert needle in advert, (needle, advert)
+    shared.unlink()
+    assert process.wait(timeout=5) == 0
+    time.sleep(0.3)
+    assert (temp / "adverts").read_text().splitlines()[-1] == "withdrawn"
+log("AirPrint: the shared queue is advertised to iPhone and iPad, and withdrawn when sharing stops")
 
 log("Physical printing: NOT TESTED. No package was installed and no printer job was sent.")
 (out / "RESULTS.txt").write_text("\n".join(logs) + "\n")
