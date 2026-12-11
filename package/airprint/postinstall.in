@@ -1,0 +1,45 @@
+#!/bin/sh
+# Turn printing from iPhone and iPad (AirPrint) @STATE@, as chosen in the installer.
+set -eu
+LOG=/var/tmp/canon2900-opencapt-install.log
+exec >> "$LOG" 2>&1
+SUPPORT="/Library/Application Support/Canon LBP2900 OpenCAPT"
+FLAG="$SUPPORT/airprint-enabled"
+STATE=@STATE@
+
+# This driver's queues on its own USB backend.
+queues() {
+    for ppd_file in /private/etc/cups/ppd/*.ppd; do
+        [ -f "$ppd_file" ] || continue
+        /usr/bin/grep -q '^\*% OpenCAPT-Package: org.opencapt.lbp2900.macos$' "$ppd_file" || continue
+        queue="$(/usr/bin/basename "$ppd_file" .ppd)"
+        case "$(LANG=C /usr/bin/lpstat -v "$queue" 2>/dev/null | /usr/bin/awk -F': ' 'NR == 1 {print $2}')" in
+            canon2900usb://*) echo "$queue" ;;
+        esac
+    done
+}
+
+if [ "$STATE" = on ]; then
+    # Printer Sharing (System Settings > General > Sharing) must be on.
+    if ! LANG=C /usr/sbin/cupsctl | /usr/bin/grep -qx '_share_printers=1'; then
+        /bin/sleep 2  # let CUPS save the queue postinstall just added
+        /usr/sbin/cupsctl --share-printers
+    fi
+    for queue in $(queues); do
+        # iOS sends jobs under a name that is not a Mac account, so a queue
+        # limited to local users refuses them ("Not allowed to print").
+        /usr/sbin/lpadmin -p "$queue" -o printer-is-shared=true -u allow:all
+        echo "$(/bin/date -u) AirPrint: sharing $queue"
+    done
+    /bin/mkdir -p "$SUPPORT"
+    /usr/bin/touch "$FLAG"
+elif [ -e "$FLAG" ]; then
+    # Turned off after being on: stop sharing this driver's printers again.
+    /bin/rm -f "$FLAG"
+    for queue in $(queues); do
+        /usr/sbin/lpadmin -p "$queue" -o printer-is-shared=false
+        echo "$(/bin/date -u) AirPrint: stopped sharing $queue"
+    done
+fi
+echo "$(/bin/date -u) AirPrint: $STATE"
+exit 0

@@ -22,7 +22,7 @@ Phần giữ phiên USB và điều chỉnh `ReserveUnit`/`SetJobInfo2` cho LBP2
 - Source: https://github.com/OpenPrinting/cups
 - Commit: `4bd119bbec57885993ab583c79ee5c70be77a7c2`, tag `v2.4.17`.
 - Archive: `third_party/source/cups-4bd119b.tar.gz`; hash trong `sources.lock`.
-- Build target: `backend/usb`, Darwin/IOKit, ARM64, deployment target macOS 26.0.
+- Build target: `backend/usb`, Darwin/IOKit, ARM64, deployment target macOS 15.0.
 - Patch: `patches/cups-backend-name.patch` giới hạn discovery vào Canon LBP2900, dùng scheme `canon2900usb` và chọn USBGenericPrintingClass của Apple. Source trong `backend/` cho phép tiến trình do launchd khởi chạy giữ kết nối IOKit và nhận các kênh CUPS của từng lệnh qua Unix socket cục bộ.
 - Libcups tạm chỉ dùng khi build/link backend và được cấu hình không cần TLS; bản libcups này không được đóng gói. Backend USB cuối dùng libcups của macOS.
 - Backend cuối liên kết `/usr/lib/libcups.2.dylib`, không kèm hoặc thay libcups hệ thống.
@@ -34,4 +34,4 @@ Quy trình đóng gói ban đầu được tham khảo từ https://github.com/c
 
 `make release` dùng archive/source đã kèm, không tải mạng. Compiler, SDK và timestamp của công cụ Apple có thể làm binary/pkg thay hash giữa các máy build. `BUILD-MANIFEST.json` ghi host OS/build, compiler, deployment target và hash từng artifact.
 
-Source tương ứng, local patches, giấy phép và các công cụ build/test/package được đóng vào archive phát hành và cũng cài kèm `.pkg` dưới tên `Corresponding-Source.tar.gz`.
+Source tương ứng, local patches, giấy phép và các công cụ build/test/package được đóng vào file `Canon-LBP2900-OpenCAPT-<phiên bản>-source.tar.gz`, đăng cùng chỗ với bộ cài trong mỗi bản phát hành tại https://github.com/abcdch1/Canon-2900-Driver/releases. Từ v0.1.6, bộ cài `.pkg` không còn chứa file này để giữ dung lượng nhỏ.

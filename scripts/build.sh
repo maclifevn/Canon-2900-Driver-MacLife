@@ -6,7 +6,7 @@ OUT="$PROJECT_DIR/build/arm64"
 SRC="$PROJECT_DIR/third_party/captdriver/src"
 VERSION="$(/usr/bin/tr -d '[:space:]' < "$PROJECT_DIR/VERSION")"
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-export MACOSX_DEPLOYMENT_TARGET=26.0
+export MACOSX_DEPLOYMENT_TARGET=15.0
 export COPYFILE_DISABLE=1
 
 if [ "$(uname -m)" != arm64 ]; then
@@ -24,8 +24,8 @@ done
 mkdir -p "$OUT"
 rm -f "$OUT/canon2900-rastertocapt" "$OUT/canon2900usb" \
     "$OUT/Canon-LBP2900-OpenCAPT.ppd" "$OUT/BUILD-MANIFEST.json"
-echo "Building the native CAPT filter (deployment target macOS 26.0)..."
-clang -arch arm64 -mmacosx-version-min=26.0 -std=c99 -O2 -Wall -Wextra \
+echo "Building the native CAPT filter (deployment target macOS 15.0)..."
+clang -arch arm64 -mmacosx-version-min=15.0 -std=c99 -O2 -Wall -Wextra \
     -D_DARWIN_C_SOURCE -I"$SRC" \
     "$SRC/rastertocapt.c" "$SRC/capt-command.c" "$SRC/capt-status.c" \
     "$SRC/generic-ops.c" "$SRC/printer.c" "$SRC/paper.c" \
@@ -44,14 +44,15 @@ tar -xzf "$PROJECT_DIR/third_party/source/$CUPS_ARCHIVE" \
     -C "$TASK_BUILD/cups" --strip-components=1
 patch -s -d "$TASK_BUILD/cups" -p1 < "$PROJECT_DIR/patches/cups-backend-name.patch"
 cp "$PROJECT_DIR/backend/"*.c "$TASK_BUILD/cups/backend/"
+cp "$SRC/capt-i18n.h" "$TASK_BUILD/cups/backend/"
 JOBS="$(sysctl -n hw.logicalcpu 2>/dev/null || echo 4)"
 echo "Building the native Darwin USB backend..."
 if ! (
     cd "$TASK_BUILD/cups"
     ./configure --prefix="$TASK_BUILD/stage" --with-components=libcups \
         --with-tls=no --with-dnssd=no --disable-dbus --disable-libusb \
-        CC=/usr/bin/clang CFLAGS='-arch arm64 -mmacosx-version-min=26.0 -O2' \
-        LDFLAGS='-arch arm64 -mmacosx-version-min=26.0' &&
+        CC=/usr/bin/clang CFLAGS='-arch arm64 -mmacosx-version-min=15.0 -O2' \
+        LDFLAGS='-arch arm64 -mmacosx-version-min=15.0' &&
     make -C cups -j"$JOBS" libcups.a libcups.2.dylib &&
     make -C backend -j"$JOBS" usb
 ) >"$OUT/backend-build.log" 2>&1; then

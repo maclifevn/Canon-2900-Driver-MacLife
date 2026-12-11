@@ -15,7 +15,7 @@ root = expanded / "OpenCAPT-component.pkg/Payload"
 support = root / "Library/Application Support/Canon LBP2900 OpenCAPT"
 manifest = json.loads((support / "BUILD-MANIFEST.json").read_text())
 version = (project / "VERSION").read_text().strip()
-assert manifest["version"] == version and manifest["deployment_target"] == "26.0"
+assert manifest["version"] == version and manifest["deployment_target"] == "15.0"
 paths = {
     "canon2900-rastertocapt": "usr/libexec/cups/filter/canon2900-rastertocapt",
     "canon2900usb": "usr/libexec/cups/backend/canon2900usb",
@@ -40,9 +40,10 @@ for name, relative in paths.items():
     assert "/usr/lib/libcups.2.dylib" in dependencies, name
     assert all(p.startswith(("/usr/lib/", "/System/Library/Frameworks/")) for p in dependencies), dependencies
     minimum = subprocess.check_output(["/usr/bin/vtool", "-show-build", str(path)], text=True)
-    assert "minos 26.0" in minimum, minimum
+    assert "minos 15.0" in minimum, minimum
 
-with tarfile.open(support / "Corresponding-Source.tar.gz") as archive:
+dist = pathlib.Path(os.environ.get("OPENCAPT_DIST_DIR", str(project / "dist")))
+with tarfile.open(dist / ("Canon-LBP2900-OpenCAPT-" + version + "-source.tar.gz")) as archive:
     members = archive.getmembers()
     assert all(m.isfile() and not m.name.startswith("/") and ".." not in pathlib.PurePosixPath(m.name).parts for m in members)
     names = [m.name for m in members]
@@ -51,14 +52,17 @@ with tarfile.open(support / "Corresponding-Source.tar.gz") as archive:
         assert any(name.endswith(suffix) for name in names), suffix
 
 allowed_files = set(paths.values())
-service_name = "org.opencapt.lbp2900.usb.plist"
-service = root / "Library/LaunchDaemons" / service_name
-assert service.read_bytes() == (project / "package" / service_name).read_bytes()
-subprocess.run(["/usr/bin/plutil", "-lint", str(service)], check=True)
-allowed_files.add(str(service.relative_to(root)))
+for service_name in ["org.opencapt.lbp2900.usb.plist", "org.opencapt.lbp2900.queuefix.plist",
+                     "org.opencapt.lbp2900.airprint.plist"]:
+    service = root / "Library/LaunchDaemons" / service_name
+    assert service.read_bytes() == (project / "package" / service_name).read_bytes()
+    subprocess.run(["/usr/bin/plutil", "-lint", str(service)], check=True)
+    allowed_files.add(str(service.relative_to(root)))
+for script in ["fix-queues.sh", "airprint.sh"]:
+    assert (support / script).read_bytes() == (project / "package" / script).read_bytes(), script
 allowed_files.update("Library/Application Support/Canon LBP2900 OpenCAPT/" + name for name in [
-    "BUILD-MANIFEST.json", "Corresponding-Source.tar.gz", "LICENSE-GPL-3.0.txt", "CUPS-LICENSE.txt", "CUPS-NOTICE.txt",
-    "README.md", "SOURCE.md", "THIRD_PARTY_NOTICES.md", "INSTALL.md", "uninstall.sh",
+    "BUILD-MANIFEST.json", "LICENSE-GPL-3.0.txt", "CUPS-LICENSE.txt", "CUPS-NOTICE.txt",
+    "README.md", "SOURCE.md", "THIRD_PARTY_NOTICES.md", "INSTALL.md", "uninstall.sh", "fix-queues.sh", "airprint.sh",
 ])
 actual_files = {str(path.relative_to(root)) for path in root.rglob("*") if path.is_file() or path.is_symlink()}
 assert actual_files == allowed_files, actual_files.symmetric_difference(allowed_files)
@@ -73,7 +77,7 @@ for line in bom_lines:
     expected_mode = 0o644
     if relative in [paths["canon2900-rastertocapt"], paths["canon2900usb"]]:
         expected_mode = 0o555
-    elif relative.endswith("/uninstall.sh"):
+    elif relative.endswith(("/uninstall.sh", "/fix-queues.sh", "/airprint.sh")):
         expected_mode = 0o755
     assert int(mode, 8) == stat.S_IFREG | expected_mode, f"BOM mode: {line}"
     bom_files.add(relative)
@@ -83,5 +87,26 @@ assert info.attrib["identifier"] == "org.opencapt.lbp2900.macos"
 assert info.attrib["version"] == version
 for name in ["preinstall", "postinstall"]:
     assert (expanded / "OpenCAPT-component.pkg/Scripts" / name).read_bytes() == (project / "package/scripts" / name).read_bytes()
+template = (project / "package/language/postinstall.in").read_text()
+for lang in ["vi", "en"]:
+    component = expanded / ("Language-" + lang + ".pkg")
+    info = ET.parse(component / "PackageInfo").getroot()
+    assert info.attrib["identifier"] == "org.opencapt.lbp2900.language." + lang
+    assert info.attrib["version"] == version
+    assert not (component / "Payload").exists(), "language components carry no files"
+    assert (component / "Scripts/postinstall").read_text() == template.replace("@LANG@", lang)
+template = (project / "package/airprint/postinstall.in").read_text()
+for state in ["on", "off"]:
+    component = expanded / ("AirPrint-" + state + ".pkg")
+    info = ET.parse(component / "PackageInfo").getroot()
+    assert info.attrib["identifier"] == "org.opencapt.lbp2900.airprint." + state
+    assert info.attrib["version"] == version
+    assert not (component / "Payload").exists(), "AirPrint components carry no files"
+    assert (component / "Scripts/postinstall").read_text() == template.replace("@STATE@", state)
+distribution = (expanded / "Distribution").read_text()
+for needle in ['selected="!choices.airprint.selected"', "AirPrint-on.pkg", "AirPrint-off.pkg",
+               'choice id="lang_vi" start_selected="true"', 'selected="!choices.lang_vi.selected"',
+               "Language-vi.pkg", "Language-en.pkg"]:
+    assert needle in distribution, needle
 assert not any(path.name.startswith("._") for path in expanded.rglob("*"))
-print("Payload verified: ARM64, min macOS 26.0, signatures, system libraries, exact files, scripts and corresponding source.")
+print("Payload verified: ARM64, min macOS 15.0, signatures, system libraries, exact files, scripts and corresponding source.")

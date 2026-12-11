@@ -48,7 +48,8 @@ static int session_usb_write(const void *buffer, size_t size)
 	if (status == kIOReturnSuccess)
 		return 0;
 	/* A timed-out write can have partially reached the printer. Never replay it. */
-	fprintf(stderr, "ERROR: CAPT: USB write failed (0x%08x)\n", (unsigned)status);
+	fprintf(stderr, "DEBUG: CAPT: USB write failed (0x%08x)\n", (unsigned)status);
+	fprintf(stderr, "ERROR: %s\n", CAPT_MSG_LOST);
 	session_usb_close();
 	return -1;
 }
@@ -144,7 +145,7 @@ static int session_usb_prepare(const char *uri, char *device_id, int size)
 				break;
 		}
 		if (g.classdriver) {
-			fputs("ERROR: CAPT: USB reply stream did not become idle between jobs\n", stderr);
+			fputs("DEBUG: CAPT: USB reply stream did not become idle between jobs; reopening\n", stderr);
 			session_usb_close();
 		}
 	}

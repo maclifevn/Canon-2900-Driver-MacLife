@@ -20,6 +20,7 @@
 #include "capt-status.h"
 
 #include "std.h"
+#include "capt-i18n.h"
 #include "word.h"
 #include "capt-command.h"
 
@@ -29,6 +30,7 @@
 #include <unistd.h>
 
 static struct capt_status_s status;
+static void track_sheets(uint16_t printed);
 
 static inline char bit(enum capt_flags flag)
 {
@@ -83,6 +85,71 @@ static void decode_status(const uint8_t *s, size_t size)
 	status.status[5] = WORD(s[30], s[31]);
 
 	status.status[6] = WORD(s[38], s[39]);
+
+	/* Log the page counters and paper-delivery flag whenever they change, to
+	 * learn when each sheet leaves the printer (CUPS timestamps each line). */
+	static uint16_t logged[4] = { 0xffff, 0xffff, 0xffff, 0xffff };
+	static int logged_aux = -1;
+	uint16_t now[4] = { status.page_decoding, status.page_printing,
+		status.page_out, status.page_completed };
+	if (memcmp(now, logged, sizeof(now)) || logged_aux != status.aux) {
+		memcpy(logged, now, sizeof(now));
+		logged_aux = status.aux;
+		fprintf(stderr, "DEBUG: CAPT: counters start=%u printing=%u shipped=%u printed=%u "
+			"received=%u aux=0x%02x eng=0x%04x\n", now[0], now[1], now[2], now[3],
+			status.page_received, status.aux, status.xstat_eng);
+	}
+	track_sheets(status.page_completed);
+}
+
+/*
+ * Sheets that left the printer in this job, from the Printed counter.
+ * The counter belongs to the printer's current job: the first read can still
+ * show the previous job's total, and it restarts at 0 when a job starts or
+ * after GoOnline. So count increases only, and take a drop as a restart.
+ */
+static int sheets_seen = -1;
+static unsigned sheets_out;
+static unsigned sheets_total;
+
+static void report_sheets(void)
+{
+	if (sheets_total)
+		fprintf(stderr, "INFO: %s %u/%u%s\n", TR("Pages printed:", "Đã in"),
+			sheets_out < sheets_total ? sheets_out : sheets_total, sheets_total,
+			TR("", " trang"));
+	else
+		fprintf(stderr, "INFO: %s %u\n", TR("Pages printed:", "Số trang đã in:"), sheets_out);
+}
+
+static void track_sheets(uint16_t printed)
+{
+	if (sheets_seen >= 0 && printed > sheets_seen) {
+		while (sheets_seen < printed) {
+			++sheets_seen;
+			++sheets_out;
+			fprintf(stderr, "PAGE: %u 1\n", sheets_out);
+		}
+		report_sheets();
+	}
+	sheets_seen = printed;
+}
+
+void capt_sheets_rebase(void)
+{
+	sheets_seen = 0;
+}
+
+void capt_sheets_expect(unsigned total)
+{
+	sheets_total = total;
+	if (sheets_out)
+		report_sheets();
+}
+
+unsigned capt_sheets_printed(void)
+{
+	return sheets_out;
 }
 
 static void download_status(uint16_t cmd)
@@ -133,7 +200,10 @@ const struct capt_status_s *capt_get_xstatus(void)
 void capt_poll_wait(unsigned *attempts, const char *phase)
 {
 	if ((*attempts)++ >= CAPT_MAX_POLLS) {
-		fprintf(stderr, "ERROR: CAPT: timed out waiting for %s; check printer and resume the queue\n", phase);
+		fprintf(stderr, "DEBUG: CAPT: timed out waiting for %s\n", phase);
+		fprintf(stderr, "ERROR: %s\n", TR(
+			"The printer did not respond in time. Check the paper, the cover and the printer lights, then resume the queue.",
+			"Máy in không phản hồi kịp. Kiểm tra giấy, nắp máy và đèn báo trên máy in, rồi bấm Tiếp tục (Resume) trong hàng đợi in."));
 		exit(1);
 	}
 	usleep(100000);

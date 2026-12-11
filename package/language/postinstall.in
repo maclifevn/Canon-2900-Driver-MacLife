@@ -1,0 +1,13 @@
+#!/bin/sh
+# Record the message language chosen in the installer (@LANG@).
+set -eu
+DIR="/Library/Application Support/Canon LBP2900 OpenCAPT"
+/bin/mkdir -p "$DIR"
+printf '@LANG@\n' > "$DIR/language"
+/bin/chmod 0644 "$DIR/language"
+# The USB session service caches the language; restart it if it is loaded.
+if /bin/launchctl print system/org.opencapt.lbp2900.usb >/dev/null 2>&1; then
+    /bin/launchctl kickstart -k system/org.opencapt.lbp2900.usb >/dev/null 2>&1 || true
+fi
+echo "$(/bin/date -u) OpenCAPT message language: @LANG@" >> /var/tmp/canon2900-opencapt-install.log
+exit 0

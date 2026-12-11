@@ -8,8 +8,8 @@ if [ "$(/usr/bin/uname -m)" != arm64 ]; then
     exit 1
 fi
 case "$(/usr/bin/sw_vers -productVersion | /usr/bin/cut -d . -f 1)" in
-    26|27) ;;
-    *) echo "This experimental package targets macOS 26 and 27." >&2; exit 1 ;;
+    15|26|27) ;;
+    *) echo "This experimental package targets macOS 15, 26 and 27." >&2; exit 1 ;;
 esac
 
 if /usr/bin/lpstat -p "$QUEUE" >/dev/null 2>&1; then
@@ -25,6 +25,8 @@ if ! /usr/sbin/pkgutil --pkg-info "$PKG_ID" >/dev/null 2>&1; then
         /usr/libexec/cups/filter/canon2900-rastertocapt \
         /usr/libexec/cups/backend/canon2900usb \
         /Library/LaunchDaemons/org.opencapt.lbp2900.usb.plist \
+        /Library/LaunchDaemons/org.opencapt.lbp2900.queuefix.plist \
+        /Library/LaunchDaemons/org.opencapt.lbp2900.airprint.plist \
         /Library/Printers/PPDs/Contents/Resources/Canon-LBP2900-OpenCAPT.ppd; do
         if [ -e "$file" ] || [ -L "$file" ]; then
             echo "An unmanaged file already exists at $file; installation stopped." >&2

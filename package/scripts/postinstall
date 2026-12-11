@@ -9,20 +9,32 @@ BACKEND=/usr/libexec/cups/backend/canon2900usb
 PPD=/Library/Printers/PPDs/Contents/Resources/Canon-LBP2900-OpenCAPT.ppd
 SERVICE=org.opencapt.lbp2900.usb
 SERVICE_PLIST="/Library/LaunchDaemons/$SERVICE.plist"
+QUEUEFIX=org.opencapt.lbp2900.queuefix
+QUEUEFIX_PLIST="/Library/LaunchDaemons/$QUEUEFIX.plist"
+AIRPRINT=org.opencapt.lbp2900.airprint
+AIRPRINT_PLIST="/Library/LaunchDaemons/$AIRPRINT.plist"
+SUPPORT="/Library/Application Support/Canon LBP2900 OpenCAPT"
 DEVICE_URI=canon2900usb://Canon/LBP2900
 OLD_URI="$(/usr/bin/lpstat -v "$QUEUE" 2>/dev/null | /usr/bin/awk -F': ' 'NR == 1 {print $2}')"
 case "$OLD_URI" in
     canon2900usb://Canon/LBP2900|canon2900usb://Canon/LBP2900\?*) DEVICE_URI="$OLD_URI" ;;
 esac
 
-/usr/sbin/chown root:wheel /usr/libexec/cups/filter/canon2900-rastertocapt "$BACKEND" "$PPD" "$SERVICE_PLIST"
+/usr/sbin/chown root:wheel /usr/libexec/cups/filter/canon2900-rastertocapt "$BACKEND" "$PPD" \
+    "$SERVICE_PLIST" "$QUEUEFIX_PLIST" "$AIRPRINT_PLIST" "$SUPPORT/fix-queues.sh" \
+    "$SUPPORT/airprint.sh"
 /bin/chmod 0555 /usr/libexec/cups/filter/canon2900-rastertocapt "$BACKEND"
-/bin/chmod 0644 "$PPD" "$SERVICE_PLIST"
+/bin/chmod 0644 "$PPD" "$SERVICE_PLIST" "$QUEUEFIX_PLIST" "$AIRPRINT_PLIST"
+/bin/chmod 0755 "$SUPPORT/fix-queues.sh" "$SUPPORT/airprint.sh"
 
 if /bin/launchctl print "system/$SERVICE" >/dev/null 2>&1; then
     /bin/launchctl bootout "system/$SERVICE"
 fi
 /bin/launchctl bootstrap system "$SERVICE_PLIST"
+
+# v0.1.5 and older installed an 8 MB source archive here; it is now published
+# beside the installer instead.
+/bin/rm -f "$SUPPORT/Corresponding-Source.tar.gz"
 
 # Discovery preserves the attached printer's serial/location. Only the exact
 # LBP2900 model is reported by this package's dedicated USB backend.
@@ -32,15 +44,51 @@ if [ -n "$USB_URI" ]; then
     DEVICE_URI="$USB_URI"
 fi
 
-/usr/sbin/lpadmin -p "$QUEUE" -E -v "$DEVICE_URI" -P "$PPD" \
-    -D "Canon LBP2900" -o PageSize=A4 -o Resolution=600dpi \
-    -o printer-is-shared=false -o printer-error-policy=stop-printer
+# Reuse a printer the user already has on canon2900usb (for example one macOS
+# added and fix-queues.sh converted) instead of adding a second one.
+EXISTING=""
+if [ -z "$OLD_URI" ]; then
+    for ppd_file in /private/etc/cups/ppd/*.ppd; do
+        [ -f "$ppd_file" ] || continue
+        /usr/bin/grep -q '^\*% OpenCAPT-Package: org.opencapt.lbp2900.macos$' "$ppd_file" || continue
+        other="$(/usr/bin/basename "$ppd_file" .ppd)"
+        case "$(LANG=C /usr/bin/lpstat -v "$other" 2>/dev/null | /usr/bin/awk -F': ' 'NR == 1 {print $2}')" in
+            canon2900usb://*) EXISTING="$other"; break ;;
+        esac
+    done
+fi
+if [ -n "$EXISTING" ]; then
+    # Refresh its PPD so it gets this version's options; keep its name and URI.
+    echo "Using existing printer $EXISTING"
+    /usr/sbin/lpadmin -p "$EXISTING" -P "$PPD"
+    QUEUE="$EXISTING"
+else
+    /usr/sbin/lpadmin -p "$QUEUE" -E -v "$DEVICE_URI" -P "$PPD" \
+        -D "Canon LBP2900" -o PageSize=A4 -o Resolution=600dpi \
+        -o printer-is-shared=false -o printer-error-policy=stop-printer
+fi
 /usr/sbin/cupsenable "$QUEUE"
 /usr/sbin/cupsaccept "$QUEUE"
 /usr/bin/lpstat -p "$QUEUE"
 /usr/bin/lpstat -v "$QUEUE"
 
+# Printers added with "+" in Printers & Scanners get this PPD on Apple's
+# usb:// backend. Repair existing ones now, and keep watching the CUPS
+# configuration so ones added later are repaired within seconds.
+/bin/sh "$SUPPORT/fix-queues.sh"
+if /bin/launchctl print "system/$QUEUEFIX" >/dev/null 2>&1; then
+    /bin/launchctl bootout "system/$QUEUEFIX"
+fi
+/bin/launchctl bootstrap system "$QUEUEFIX_PLIST"
+
+# Advertises the printer to iPhone and iPad only while airprint-enabled
+# exists; the AirPrint component of this installer creates or removes it.
+if /bin/launchctl print "system/$AIRPRINT" >/dev/null 2>&1; then
+    /bin/launchctl bootout "system/$AIRPRINT"
+fi
+/bin/launchctl bootstrap system "$AIRPRINT_PLIST"
+
 # Avoid restarting CUPS immediately after lpadmin: the queue may not have been
-# persisted yet. Do not change the default printer or any other queue/agent.
+# persisted yet. Do not change the default printer or queues of other drivers.
 echo "Installation completed. Print an A4 test page from $QUEUE."
 exit 0

@@ -14,6 +14,8 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include "capt-i18n.h"
+
 #define SESSION_SOCKET "/private/var/run/canon2900usb.sock"
 #define BACKCHANNEL_FD 3
 #define JOB_FD_COUNT 4
@@ -36,7 +38,10 @@ static int session_submit(const char *socket_path, const char *uri, int print_fd
 	if (strlcpy(job.uri, uri, sizeof(job.uri)) >= sizeof(job.uri) || copies < 1)
 		return CUPS_BACKEND_FAILED;
 	if (fcntl(BACKCHANNEL_FD, F_GETFD) < 0 || fcntl(CUPS_SC_FD, F_GETFD) < 0) {
-		fputs("ERROR: CAPT: CUPS job channels are unavailable\n", stderr);
+		fputs("DEBUG: CAPT: CUPS job channels are unavailable\n", stderr);
+		fprintf(stderr, "ERROR: %s\n", TR(
+			"The print system could not open the printer connection. Print again; if it still fails, reinstall the driver.",
+			"Hệ thống in không mở được kết nối tới máy in. Hãy in lại; nếu vẫn lỗi, cài lại driver."));
 		return CUPS_BACKEND_FAILED;
 	}
 
@@ -45,7 +50,10 @@ static int session_submit(const char *socket_path, const char *uri, int print_fd
 		return CUPS_BACKEND_FAILED;
 	int client = socket(AF_UNIX, SOCK_STREAM, 0);
 	if (client < 0 || connect(client, (struct sockaddr *)&address, sizeof(address)) < 0) {
-		fprintf(stderr, "ERROR: CAPT: cannot connect to the USB session service: %s\n", strerror(errno));
+		fprintf(stderr, "DEBUG: CAPT: cannot connect to the USB session service: %s\n", strerror(errno));
+		fprintf(stderr, "ERROR: %s\n", TR(
+			"The printer connection service is not running. Reinstall the driver.",
+			"Dịch vụ kết nối máy in không chạy. Hãy cài lại driver."));
 		if (client >= 0)
 			close(client);
 		return CUPS_BACKEND_STOP;
@@ -71,12 +79,14 @@ static int session_submit(const char *socket_path, const char *uri, int print_fd
 		if (!job.file_input)
 			signal(SIGTERM, SIG_IGN);
 		if (read(client, &result, 1) != 1) {
-			fprintf(stderr, "ERROR: CAPT: USB session service disconnected during the job\n");
+			fprintf(stderr, "DEBUG: CAPT: USB session service disconnected during the job\n");
+			fprintf(stderr, "ERROR: %s\n", CAPT_MSG_LOST);
 			result = CUPS_BACKEND_FAILED;
 		}
 	} else {
-		fprintf(stderr, "ERROR: CAPT: cannot hand the job to the USB session service: %s\n",
+		fprintf(stderr, "DEBUG: CAPT: cannot hand the job to the USB session service: %s\n",
 			sent < 0 ? strerror(errno) : "partial request");
+		fprintf(stderr, "ERROR: %s\n", CAPT_MSG_LOST);
 	}
 	close(client);
 	return result;
@@ -163,11 +173,14 @@ static int session_print(int client, int input, const struct session_job *job)
 			break;
 		if (status != CUPS_BACKEND_RETRY || attempt == 7)
 			return status;
-		fputs("INFO: Waiting for the Canon LBP2900 to become available.\n", stderr);
+		fprintf(stderr, "INFO: %s\n", TR(
+			"Waiting for the Canon LBP2900. Turn the printer on and check the USB cable.",
+			"Đang chờ máy in Canon LBP2900. Hãy bật máy in và kiểm tra dây USB."));
 		if (poll(disconnected, 2, 5000) != 0)
 			return CUPS_BACKEND_CANCEL;
 	}
-	fputs("STATE: -connecting-to-device\nINFO: Sending data to printer.\n", stderr);
+	fprintf(stderr, "STATE: -connecting-to-device\nINFO: %s\n",
+		TR("Sending data to the printer.", "Đang gửi dữ liệu tới máy in."));
 
 	struct pollfd events[] = { { client, POLLIN, 0 }, { input, POLLIN, 0 }, { CUPS_SC_FD, POLLIN, 0 } };
 	int copies = job->copies;
@@ -214,7 +227,8 @@ static int session_print(int client, int input, const struct session_job *job)
 		if (wrote_data && !job->file_input) {
 			ssize_t size = session_usb_read(data, 512);
 			if (size < 0 || (size && cupsBackChannelWrite(data, (size_t)size, 1.0) != size)) {
-				fputs("ERROR: CAPT: USB backchannel failed during the job\n", stderr);
+				fputs("DEBUG: CAPT: USB backchannel failed during the job\n", stderr);
+				fprintf(stderr, "ERROR: %s\n", CAPT_MSG_LOST);
 				return CUPS_BACKEND_FAILED;
 			}
 		}

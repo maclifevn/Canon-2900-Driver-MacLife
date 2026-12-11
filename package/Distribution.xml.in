@@ -3,11 +3,43 @@
     <title>Canon LBP2900</title>
     <organization>org.opencapt.lbp2900.macos</organization>
     <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
-    <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+    <allowed-os-versions><os-version min="15.0"/></allowed-os-versions>
+    <options customize="always" require-scripts="false" hostArchitectures="arm64"/>
     <welcome file="welcome.html"/>
     <license file="license.txt"/>
     <conclusion file="conclusion.html"/>
-    <choices-outline><line choice="driver"/></choices-outline>
+    <choices-outline>
+        <line choice="driver"/>
+        <line choice="lang_vi"/>
+        <line choice="lang_en"/>
+        <line choice="airprint"/>
+        <line choice="airprint_off"/>
+    </choices-outline>
     <choice id="driver" visible="false"><pkg-ref id="org.opencapt.lbp2900.macos"/></choice>
+    <!-- One checkbox chooses the message language: checked = Vietnamese,
+         unchecked = English (the hidden choice follows it). -->
+    <choice id="lang_vi" start_selected="true"
+        title="Thông báo bằng tiếng Việt (Vietnamese messages)"
+        description="Đánh dấu: thông báo lỗi và trạng thái máy in hiện bằng tiếng Việt. Bỏ đánh dấu: hiện bằng tiếng Anh. — Checked: printer status and error messages in Vietnamese. Unchecked: in English.">
+        <pkg-ref id="org.opencapt.lbp2900.language.vi"/>
+    </choice>
+    <choice id="lang_en" visible="false" selected="!choices.lang_vi.selected">
+        <pkg-ref id="org.opencapt.lbp2900.language.en"/>
+    </choice>
+    <!-- AirPrint: checked = share the printer with iPhone and iPad. It starts
+         checked when AirPrint is already on, so reinstalling keeps it. -->
+    <choice id="airprint"
+        start_selected="system.files.fileExistsAtPath('/Library/Application Support/Canon LBP2900 OpenCAPT/airprint-enabled')"
+        title="In từ iPhone, iPad (AirPrint)"
+        description="Chia sẻ máy in trong mạng để iPhone và iPad cùng Wi-Fi in được, khi máy Mac đang bật. Bật Printer Sharing của macOS; mọi thiết bị trong mạng đều in được vào máy in này. — Share the printer so iPhone and iPad on the same Wi-Fi can print while the Mac is awake. Turns on macOS Printer Sharing; any device on the network can print to it.">
+        <pkg-ref id="org.opencapt.lbp2900.airprint.on"/>
+    </choice>
+    <choice id="airprint_off" visible="false" selected="!choices.airprint.selected">
+        <pkg-ref id="org.opencapt.lbp2900.airprint.off"/>
+    </choice>
     <pkg-ref id="org.opencapt.lbp2900.macos" version="@VERSION@">OpenCAPT-component.pkg</pkg-ref>
+    <pkg-ref id="org.opencapt.lbp2900.language.vi" version="@VERSION@">Language-vi.pkg</pkg-ref>
+    <pkg-ref id="org.opencapt.lbp2900.language.en" version="@VERSION@">Language-en.pkg</pkg-ref>
+    <pkg-ref id="org.opencapt.lbp2900.airprint.on" version="@VERSION@">AirPrint-on.pkg</pkg-ref>
+    <pkg-ref id="org.opencapt.lbp2900.airprint.off" version="@VERSION@">AirPrint-off.pkg</pkg-ref>
 </installer-gui-script>

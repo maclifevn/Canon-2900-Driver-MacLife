@@ -24,6 +24,7 @@
 
 #include "std.h"
 #include "word.h"
+#include "capt-i18n.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -76,7 +77,8 @@ static void capt_send_buf(void)
 			sendsize = 4096;
 
 		if (fwrite(iopos, 1, sendsize, stdout) != sendsize || fflush(stdout)) {
-			fprintf(stderr, "ERROR: CAPT: USB backend closed the print stream\n");
+			fprintf(stderr, "DEBUG: CAPT: USB backend closed the print stream\n");
+			fprintf(stderr, "ERROR: %s\n", CAPT_MSG_LOST);
 			exit(1);
 		}
 		iopos += sendsize;
@@ -95,7 +97,8 @@ static void capt_send_buf(void)
 		}
 #endif
 		if (status != CUPS_SC_STATUS_OK) {
-			fprintf(stderr, "ERROR: CAPT: no reply from backend, err=%i\n", (int) status);
+			fprintf(stderr, "DEBUG: CAPT: no reply from backend, err=%i\n", (int) status);
+			fprintf(stderr, "ERROR: %s\n", CAPT_MSG_LOST);
 			exit(1);
 		}
 	}
@@ -140,7 +143,8 @@ const char *capt_identify(void)
 		status = cupsSideChannelDoRequest(CUPS_SC_CMD_GET_DEVICE_ID,
 				(char *) capt_iobuf, &size, 60.0);
 		if (status != CUPS_SC_STATUS_OK) {
-			fprintf(stderr, "ERROR: CAPT: unable to communicate with printer\n");
+			fprintf(stderr, "DEBUG: CAPT: unable to communicate with printer\n");
+			fprintf(stderr, "ERROR: %s\n", CAPT_MSG_LOST);
 			exit(1);
 		}
 		capt_iobuf[size] = '\0';
@@ -154,7 +158,9 @@ const char *capt_identify(void)
 static void capt_copy_cmd(uint16_t cmd, const void *buf, size_t size)
 {
 	if (capt_iosize + 4 + size > sizeof(capt_iobuf)) {
-		fprintf(stderr, "ALERT: bug in CAPT driver, output buffer overflow\n");
+		fprintf(stderr, "DEBUG: CAPT: bug in CAPT driver, output buffer overflow\n");
+		fprintf(stderr, "ALERT: %s\n", TR("Internal driver error (output buffer overflow). Please report this bug.",
+			"Lỗi nội bộ của driver (tràn bộ đệm). Hãy báo lỗi này cho nhóm phát triển."));
 		exit(1);
 	}
 	if (buf)
@@ -177,8 +183,18 @@ void capt_send(uint16_t cmd, const void *buf, size_t size)
 
 void capt_sendrecv(uint16_t cmd, const void *buf, size_t size, void *reply, size_t *reply_size)
 {
+	if (!capt_sendrecv_wait(cmd, buf, size, reply, reply_size, 15.0)) {
+		fprintf(stderr, "DEBUG: CAPT: incomplete reply for command 0x%04x (%zu bytes read)\n", cmd, capt_iosize);
+		fprintf(stderr, "ERROR: %s\n", CAPT_MSG_NO_RESPONSE);
+		exit(1);
+	}
+}
+
+bool capt_sendrecv_wait(uint16_t cmd, const void *buf, size_t size, void *reply, size_t *reply_size,
+	double seconds)
+{
 	capt_send(cmd, buf, size);
-	double deadline = monotonic_seconds() + 15.0;
+	double deadline = monotonic_seconds() + seconds;
 	capt_iosize = 0;
 	if (!capt_read_to(6, deadline))
 		goto incomplete;
@@ -195,9 +211,10 @@ void capt_sendrecv(uint16_t cmd, const void *buf, size_t size, void *reply, size
 		++discarded;
 	}
 	if (WORD(capt_iobuf[0], capt_iobuf[1]) != cmd || WORD(capt_iobuf[2], capt_iobuf[3]) < 6) {
-		fprintf(stderr, "ERROR: CAPT: bad reply from printer, "
+		fprintf(stderr, "DEBUG: CAPT: bad reply from printer, "
 				"expected %02X %02X xx xx xx xx, got", LO(cmd), HI(cmd));
-		capt_debug_buf("ERROR", 6);
+		capt_debug_buf("DEBUG", 6);
+		fprintf(stderr, "ERROR: %s\n", CAPT_MSG_NO_RESPONSE);
 		exit(1);
 	}
 	if (discarded)
@@ -227,11 +244,10 @@ void capt_sendrecv(uint16_t cmd, const void *buf, size_t size, void *reply, size
 	}
 	if (reply_size)
 		*reply_size = payload_size;
-	return;
+	return true;
 
 incomplete:
-	fprintf(stderr, "ERROR: CAPT: incomplete reply for command 0x%04x (%zu bytes read)\n", cmd, capt_iosize);
-	exit(1);
+	return false;
 }
 
 void capt_multi_begin(uint16_t cmd)

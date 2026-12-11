@@ -18,7 +18,9 @@
  */
 
 #include "std.h"
+#include "capt-i18n.h"
 #include "printer.h"
+#include "capt-status.h"
 #include "paper.h"
 
 #include <errno.h>
@@ -137,11 +139,11 @@ static void compress_page_data(struct printer_state_s *state,
 	}
 
 	if (header->cupsBytesPerLine > dims->line_size)
-		fprintf(stderr, "INFO: cutting line from %u to %u bytes\n",
+		fprintf(stderr, "DEBUG: CAPT: cutting line from %u to %u bytes\n",
 				header->cupsBytesPerLine, dims->line_size);
 
 	if (header->cupsHeight > dims->num_lines)
-		fprintf(stderr, "INFO: cutting image from %u to %u lines\n",
+		fprintf(stderr, "DEBUG: CAPT: cutting image from %u to %u lines\n",
 				header->cupsHeight, dims->num_lines);
 
 	linebuf = calloc(1, header->cupsBytesPerLine);
@@ -167,7 +169,8 @@ static void compress_page_data(struct printer_state_s *state,
 			if (iline + start < header->cupsHeight) {
 				if (cupsRasterReadPixels(raster, linebuf, header->cupsBytesPerLine)
 								!= header->cupsBytesPerLine) {
-					fprintf(stderr, "ERROR: CAPT: broken raster file\n");
+					fprintf(stderr, "DEBUG: CAPT: broken raster file\n");
+					fprintf(stderr, "ERROR: %s\n", CAPT_MSG_BAD_DATA);
 					exit(1);
 				}
 			} else {
@@ -305,7 +308,8 @@ static bool do_print(int fd)
 
 	raster = cupsRasterOpen(fd, CUPS_RASTER_READ);
 	if (!raster) {
-		fprintf(stderr, "ERROR: CAPT: unable to open CUPS raster\n");
+		fprintf(stderr, "DEBUG: CAPT: unable to open CUPS raster\n");
+		fprintf(stderr, "ERROR: %s\n", CAPT_MSG_BAD_DATA);
 		return false;
 	}
 
@@ -321,7 +325,10 @@ static bool do_print(int fd)
 				break; /* no more pages */
 
 			if (!valid_raster_header(&header)) {
-				fprintf(stderr, "ERROR: CAPT: expected 600 dpi monochrome CUPS raster\n");
+				fprintf(stderr, "DEBUG: CAPT: expected 600 dpi monochrome CUPS raster\n");
+				fprintf(stderr, "ERROR: %s\n", TR(
+					"This print job uses settings the printer does not support. Choose the Canon LBP2900 printer and print again.",
+					"Lệnh in dùng thiết lập mà máy in không hỗ trợ. Chọn máy in Canon LBP2900 rồi in lại."));
 				exit(1);
 			}
 
@@ -391,8 +398,9 @@ static bool do_print(int fd)
 			}
 		}
 
+		/* PAGE lines follow the printer's Printed counter (capt-status.c),
+		 * when each sheet is out, not when the printer accepts the page. */
 		page_printed = true;
-		fprintf(stderr, "PAGE: %u 1\n", state->ipage);
 
 		if (page_printed) {
 			while (cached_page->bands) {
@@ -407,14 +415,33 @@ static bool do_print(int fd)
 
 	if (in_job) {
 		fprintf(stderr, "DEBUG: CAPT: rastertocapt: end job\n");
+		capt_sheets_expect(state->ipage);
+		state->end_confirmed = false;
 		if (ops->job_epilogue)
 			ops->job_epilogue(state);
 		in_job = false;
+
+		unsigned printed = capt_sheets_printed();
+		fprintf(stderr, "DEBUG: CAPT: %u of %u pages counted as printed%s\n", printed,
+			state->ipage, state->end_confirmed ? "" : " (end of job not confirmed)");
+		if (state->end_confirmed && printed < state->ipage) {
+			fprintf(stderr, "ERROR: %s %u/%u %s. %s\n", TR("Only printed", "Chỉ in được"),
+				printed, state->ipage, TR("pages", "trang"), TR(
+				"Check the paper in the printer, then print the missing pages again.",
+				"Kiểm tra giấy trong máy in rồi in lại các trang còn thiếu."));
+			cupsRasterClose(raster);
+			raster = NULL;
+			free_state();
+			exit(1);
+		}
 	}
 
 	bool success = state && state->ipage > 0;
-	if (! success)
-		fprintf(stderr, "ERROR: CAPT: no pages in job\n");
+	if (! success) {
+		fprintf(stderr, "DEBUG: CAPT: no pages in job\n");
+		fprintf(stderr, "ERROR: %s\n", TR("The document has no pages to print.",
+			"Tài liệu không có trang nào để in."));
+	}
 
 	cupsRasterClose(raster);
 	raster = NULL;
@@ -451,10 +478,25 @@ int main(int argc, char *argv[])
 		return 1;
 	}
 
+	/* Apple's usb backend neither keeps the CAPT session nor relays its replies
+	 * reliably: jobs stall mid-way and leave the printer reserved. */
+	const char *device_uri = getenv("DEVICE_URI");
+	if (device_uri && *device_uri && strncmp(device_uri, "canon2900usb:", 13) != 0) {
+		fprintf(stderr, "DEBUG: CAPT: this queue uses %.*s, not canon2900usb\n",
+			(int)strcspn(device_uri, ":?"), device_uri);
+		fprintf(stderr, "ERROR: %s\n", TR(
+			"This printer uses Apple's generic USB connection, which this driver does not support. "
+			"Print to the \"Canon LBP2900\" printer created by the installer, or reinstall the driver.",
+			"Máy in này đang dùng đường USB chung của Apple, driver không hỗ trợ. "
+			"Hãy in vào máy in \"Canon LBP2900\" do bộ cài tạo, hoặc cài lại driver."));
+		return 1;
+	}
+
 	if (argc == 7) {
 		fd = open(argv[6], O_RDONLY);
 		if (fd < 0) {
-			fprintf(stderr, "ERROR: unable to open %s: %s\n", argv[6], strerror(errno));
+			fprintf(stderr, "DEBUG: CAPT: unable to open %s: %s\n", argv[6], strerror(errno));
+			fprintf(stderr, "ERROR: %s\n", CAPT_MSG_BAD_DATA);
 			return 1;
 		}
 	}
