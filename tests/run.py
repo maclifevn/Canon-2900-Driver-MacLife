@@ -271,7 +271,9 @@ with tempfile.TemporaryDirectory(prefix="capt-airprint-", dir="/tmp") as temp:
                   "*) echo \"device for $2: canon2900usb://Canon/LBP2900?serial=1\";; esac",
         "lpoptions": f"[ -e {shared} ] && echo 'copies=1 printer-is-shared=true' || echo 'printer-is-shared=false'",
         "cupsctl": f"[ -e {shared} ] && echo _share_printers=1 || echo _share_printers=0",
-        "ipptool": "echo '        printer-uuid (uri) = urn:uuid:1234-abcd'",
+        "ipptool": "echo '        printer-uuid (uri) = urn:uuid:1234-abcd'; "
+                   f"cat {temp / 'allowed'} 2>/dev/null",
+        "lpadmin": f"echo \"$@\" >> {temp / 'lpadmin-calls'}; rm -f {temp / 'allowed'}",
         "dns-sd": f"echo \"$@\" >> {temp / 'adverts'}; trap 'echo withdrawn >> {temp / 'adverts'}; exit 0' TERM; "
                   "while :; do sleep 0.1; done",
     }
@@ -284,6 +286,9 @@ with tempfile.TemporaryDirectory(prefix="capt-airprint-", dir="/tmp") as temp:
     subprocess.run(script, check=True, timeout=10, env=airprint_env)
     assert not (temp / "adverts").exists(), "advertised while sharing was off"
     shared.touch()
+    # macOS stores "Everyone" as these groups, which refuse iOS jobs.
+    (temp / "allowed").write_text("        requesting-user-name-allowed (1setOf nameWithoutLanguage) = "
+                                  "@#ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C,@_lpadmin\n")
     process = subprocess.Popen(script, env=airprint_env)
     deadline = time.monotonic() + 5
     while not (temp / "adverts").exists() and time.monotonic() < deadline:
@@ -293,11 +298,24 @@ with tempfile.TemporaryDirectory(prefix="capt-airprint-", dir="/tmp") as temp:
                    "rp=printers/Canon_LBP2900_OpenCAPT", "URF=W8,SRGB24,CP1,RS600,DM1",
                    "pdl=application/pdf,image/urf,image/jpeg", "UUID=1234-abcd"]:
         assert needle in advert, (needle, advert)
+    assert (temp / "lpadmin-calls").read_text() == "-p Canon_LBP2900_OpenCAPT -u allow:all\n"
+    # macOS restores the list later: it is opened again while advertising.
+    (temp / "allowed").write_text("        requesting-user-name-allowed (1setOf nameWithoutLanguage) = "
+                                  "@#ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C,@_lpadmin\n")
+    deadline = time.monotonic() + 5
+    while (temp / "allowed").exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not (temp / "allowed").exists(), "Everyone list not reopened"
+    # A list the user chose (named accounts) is left alone.
+    (temp / "allowed").write_text("        requesting-user-name-allowed (1setOf nameWithoutLanguage) = abc\n")
+    time.sleep(0.6)
+    assert (temp / "allowed").exists() and (temp / "lpadmin-calls").read_text().count("\n") == 2
     shared.unlink()
     assert process.wait(timeout=5) == 0
     time.sleep(0.3)
     assert (temp / "adverts").read_text().splitlines()[-1] == "withdrawn"
 log("AirPrint: the shared queue is advertised to iPhone and iPad, and withdrawn when sharing stops")
+log("AirPrint: macOS's 'Everyone' user list, which refuses iOS jobs, is opened to all users; other lists are kept")
 
 log("Physical printing: NOT TESTED. No package was installed and no printer job was sent.")
 (out / "RESULTS.txt").write_text("\n".join(logs) + "\n")

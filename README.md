@@ -6,7 +6,7 @@ Driver cho máy in **Canon LBP2900** cắm USB trực tiếp vào **Mac Apple Si
 
 ## Tải về
 
-[**⬇ Tải Canon-LBP2900-ML-0.1.9.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.9/Canon-LBP2900-ML-0.1.9.pkg) (khoảng 120 KB)
+[**⬇ Tải Canon-LBP2900-ML-0.1.10.pkg**](https://github.com/abcdch1/Canon-2900-Driver/releases/download/v0.1.10/Canon-LBP2900-ML-0.1.10.pkg) (khoảng 120 KB)
 
 | Yêu cầu | |
 |---|---|
@@ -19,7 +19,7 @@ Các bản cũ và file `SHA256SUMS` để đối chiếu nằm ở trang [Relea
 ## Cài đặt
 
 1. Cắm USB, bật máy in và nạp giấy A4.
-2. Mở file `Canon-LBP2900-ML-0.1.9.pkg` vừa tải.
+2. Mở file `Canon-LBP2900-ML-0.1.10.pkg` vừa tải.
 3. Bộ cài **chưa ký Developer ID**, nên lần đầu macOS sẽ chặn. Bấm **Xong**, vào **System Settings → Privacy & Security**, kéo xuống và bấm **Open Anyway** (Vẫn mở) cạnh tên bộ cài.
 4. Ở bước **Kiểu cài đặt** (Installation Type), chọn ngôn ngữ cho thông báo của máy in: giữ dấu chọn **Thông báo bằng tiếng Việt**, hoặc bỏ dấu chọn để dùng tiếng Anh.
 5. Làm theo Installer và nhập mật khẩu Mac khi được hỏi.
@@ -31,7 +31,7 @@ Muốn đổi ngôn ngữ hoặc bật, tắt AirPrint sau này, chỉ cần ch�
 Có thể cài bằng Terminal thay cho bước 2–5 (không bị chặn bởi Gatekeeper; thông báo mặc định bằng tiếng Việt):
 
 ```sh
-sudo /usr/sbin/installer -pkg ~/Downloads/Canon-LBP2900-ML-0.1.9.pkg -target /
+sudo /usr/sbin/installer -pkg ~/Downloads/Canon-LBP2900-ML-0.1.10.pkg -target /
 ```
 
 Có thể cài đè lên mọi bản cũ (v0.1.0 trở đi) sau khi các lệnh đang in đã xong.
@@ -49,7 +49,7 @@ Từ v0.1.8, iPhone và iPad in được qua AirPrint, thông qua máy Mac đang
 - Máy Mac phải đang bật và không ngủ; iPhone và Mac dùng cùng mạng Wi-Fi.
 - Lựa chọn này bật **Printer Sharing** của macOS và cho mọi thiết bị trong mạng in vào máy in Canon LBP2900. Ở mạng công cộng nên tắt.
 - macOS không tự quảng bá máy in dùng driver riêng cho iPhone. Driver chạy một dịch vụ nhỏ quảng bá máy in kiểu AirPrint (giống cách của Printopia); lệnh in từ iPhone vẫn đi qua hàng đợi in của Mac như bình thường.
-- Nếu iPhone tìm thấy máy in nhưng báo lỗi khi in, kiểm tra System Settings → General → Sharing → Printer Sharing: danh sách người dùng của Canon LBP2900 phải là **Everyone** (Mọi người). Chạy lại bộ cài với AirPrint được đánh dấu cũng đặt lại như vậy.
+- macOS lưu lựa chọn **Everyone** (Mọi người) trong Sharing thành "mọi tài khoản trên Mac", nên từ chối lệnh in từ iPhone, và macOS tự đặt lại danh sách này. Từ v0.1.10, dịch vụ AirPrint tự mở lại cho mọi người dùng trong vòng một phút. Nếu bạn chỉ cho phép một số người dùng cụ thể, dịch vụ giữ nguyên lựa chọn đó, và iPhone sẽ không in được.
 
 ## Xử lý lỗi thường gặp
 
@@ -83,6 +83,7 @@ Nếu bạn dùng thử, hãy báo kết quả (máy Mac, phiên bản macOS, in
 
 | Bản | Thay đổi chính |
 |---|---|
+| 0.1.10 | AirPrint không còn bị từ chối sau khi macOS tự đặt lại danh sách người dùng của máy in chia sẻ |
 | 0.1.9 | Báo đúng khổ giấy đã chọn (A5, Letter, Legal…) cho máy in; trước đây luôn báo A4 |
 | 0.1.8 | In từ iPhone, iPad qua AirPrint (lựa chọn khi cài) |
 | 0.1.7 | Chọn thông báo tiếng Việt hoặc tiếng Anh lúc cài; thông báo dễ hiểu kèm cách xử lý; báo thêm lỗi không có hộp mực, máy cần sửa chữa, kết nối không hợp lệ; tự sửa hoặc xóa máy in macOS tự tạo khi bật máy in; không còn báo lỗi sau khi đã in xong; đếm trang theo tờ thực sự ra khỏi máy và báo khi thiếu trang |

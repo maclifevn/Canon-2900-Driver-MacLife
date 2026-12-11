@@ -17,6 +17,7 @@ LPOPTIONS="${CANON2900_LPOPTIONS:-/usr/bin/lpoptions}"
 CUPSCTL="${CANON2900_CUPSCTL:-/usr/sbin/cupsctl}"
 IPPTOOL="${CANON2900_IPPTOOL:-/usr/bin/ipptool}"
 DNSSD="${CANON2900_DNSSD:-/usr/bin/dns-sd}"
+LPADMIN="${CANON2900_LPADMIN:-/usr/sbin/lpadmin}"
 INTERVAL="${CANON2900_AIRPRINT_INTERVAL:-60}"
 NAME="Canon LBP2900 AirPrint"
 
@@ -39,9 +40,25 @@ shared_queue() {
     return 1
 }
 
+attribute() {
+    "$IPPTOOL" -tv "ipp://localhost/printers/$queue" get-printer-attributes.test 2>/dev/null \
+        | /usr/bin/sed -n "s/^ *$1 ([^)]*) = //p" | /usr/bin/head -n 1
+}
+
+# "Everyone" in System Settings > Sharing is stored as the local group
+# everyone plus _lpadmin. CUPS checks those against Mac accounts, so it
+# refuses iOS jobs ("Not allowed to print"), and macOS restores that list on
+# its own. Turn exactly that list into "all users"; leave any other list.
+everyone_for_ios() {
+    case "$(attribute requesting-user-name-allowed)" in
+        '@#ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C,@_lpadmin'|'@_lpadmin,@#ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C')
+            "$LPADMIN" -p "$queue" -u allow:all ;;
+    esac
+}
+
 queue="$(shared_queue)" || { sleep "$INTERVAL"; exit 0; }
-uuid="$("$IPPTOOL" -tv "ipp://localhost/printers/$queue" get-printer-attributes.test 2>/dev/null \
-    | /usr/bin/sed -n 's/.*printer-uuid (uri) = urn:uuid://p' | /usr/bin/head -n 1)"
+everyone_for_ios
+uuid="$(attribute printer-uuid | /usr/bin/sed 's/^urn:uuid://')"
 
 "$DNSSD" -R "$NAME" _ipp._tcp,_universal local 631 \
     txtvers=1 qtotal=1 "rp=printers/$queue" "ty=Canon LBP2900" "product=(Canon LBP2900)" \
@@ -57,6 +74,7 @@ while kill -0 "$advert" 2>/dev/null; do
     sleep "$INTERVAL" &
     wait $!
     [ "$(shared_queue)" = "$queue" ] || break
+    everyone_for_ios
 done
 kill "$advert" 2>/dev/null
 exit 0
